@@ -7,10 +7,24 @@ public class triggerproje : MonoBehaviour
     [SerializeField] GameObject projectile3;
     [SerializeField] GameObject projectile4;
     bool fired;
+    bool interactionOnly;
+
+    public bool HasFired => fired;
+
+    public void SetInteractionOnly(bool value)
+    {
+        interactionOnly = value;
+    }
 
     private void OnTriggerEnter(Collider other)
     {
-        if (fired || !other.CompareTag("Player")) return;
+        if (interactionOnly || fired || !other.CompareTag("Player")) return;
+        Fire();
+    }
+
+    public void Fire()
+    {
+        if (fired) return;
         fired = true;
         Activate(projectile1);
         Activate(projectile2);

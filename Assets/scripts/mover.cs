@@ -9,13 +9,14 @@ public class mover : MonoBehaviour
     void Start()
     {
         rb = GetComponent<Rigidbody>();
+        if (rb != null) rb.sleepThreshold = 0f;
         PrintInstruction();
     }
 
     void FixedUpdate()
     {
-        if (rb == null) return;
-        bool locked = GameManager.Instance != null && GameManager.Instance.IsFinished;
+        if (rb == null || rb.isKinematic) return;
+        bool locked = GameManager.Instance != null && GameManager.Instance.IsMovementLocked;
         Vector2 input = locked ? Vector2.zero : ReadMoveInput();
         rb.linearVelocity = new Vector3(input.x * moveSpeed, rb.linearVelocity.y, input.y * moveSpeed);
     }
@@ -43,6 +44,6 @@ public class mover : MonoBehaviour
     void PrintInstruction()
     {
         Debug.Log("Hoşgeldin");
-        Debug.Log("WASD / ok tuşları ile hareket et, yeşil bitiş alanına ulaş");
+        Debug.Log("WASD / ok tuşları ile hareket et, dönen engellere dikkat et, yeşil bitiş alanına ulaş");
     }
 }

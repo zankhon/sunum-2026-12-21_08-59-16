@@ -20,4 +20,28 @@ public class spinner : MonoBehaviour
     {
         transform.Rotate(new Vector3(xAngle, yAngle, zAngle) * (Time.deltaTime * 60f));
     }
+
+    void OnCollisionEnter(Collision other)
+    {
+        TryEliminate(other.gameObject);
+    }
+
+    void OnCollisionStay(Collision other)
+    {
+        TryEliminate(other.gameObject);
+    }
+
+    void OnTriggerEnter(Collider other)
+    {
+        TryEliminate(other.gameObject);
+    }
+
+    static void TryEliminate(GameObject go)
+    {
+        if (go == null || !go.CompareTag("Player")) return;
+        if (GameManager.Instance != null)
+        {
+            GameManager.Instance.Eliminate("Dönen engele çarptın!");
+        }
+    }
 }

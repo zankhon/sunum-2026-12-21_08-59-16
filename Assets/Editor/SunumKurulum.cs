@@ -14,6 +14,8 @@ public static class SunumKurulum
     const string GuidKahverengi = "2db720f3e808bc243ba988b579a2f624";
     const string GuidBeyaz = "6b124161caf92364e99a6ceda6e6d416";
     const string GuidKirmizi = "9b7bf68c0ff5e544ba00fe46d6d4f43e";
+    const string GuidSari = "08f011e7e30a3fc48a691f7d800519ac";
+    const string GuidSiyah = "43a0f55b9d386a047bd3f313a45697af";
     const float TrunkHeight = 2.2f;
     const float CanopyRadius = 1.6f;
     const int MaxTrees = 120;
@@ -52,7 +54,10 @@ public static class SunumKurulum
 
         foreach (GameObject r in scene.GetRootGameObjects())
         {
-            if (r.name == SunumSabitleri.DekorKokAdi || r.name == SunumSabitleri.BitisAdi || r.name == SunumSabitleri.SistemlerAdi)
+            if (r.name == SunumSabitleri.DekorKokAdi
+                || r.name == SunumSabitleri.BitisAdi
+                || r.name == SunumSabitleri.SistemlerAdi
+                || r.name == SunumSabitleri.SandikAdi)
                 Object.DestroyImmediate(r);
         }
         GameObject[] roots = scene.GetRootGameObjects();
@@ -60,6 +65,7 @@ public static class SunumKurulum
         GameObject ground = null;
         GameObject player = null;
         Camera mainCam = null;
+        triggerproje trapTrigger = null;
         var allRenderers = new List<Renderer>();
         foreach (GameObject root in roots)
         {
@@ -68,6 +74,7 @@ public static class SunumKurulum
                 if (ground == null && t.name == "ground") ground = t.gameObject;
                 if (player == null && t.CompareTag("Player")) player = t.gameObject;
                 if (mainCam == null && t.CompareTag("MainCamera")) mainCam = t.GetComponent<Camera>();
+                if (trapTrigger == null) trapTrigger = t.GetComponent<triggerproje>();
             }
             allRenderers.AddRange(root.GetComponentsInChildren<Renderer>(true));
         }
@@ -99,7 +106,13 @@ public static class SunumKurulum
 
         Vector3 finishPos = ComputeFinishPosition(hazards, start, groundBounds);
         CreateFinish(finishPos);
-        int treeCount = CreateDecor(groundBounds, course, finishPos, start, dekorLayer);
+
+        Vector3 chestPos = trapTrigger != null
+            ? new Vector3(trapTrigger.transform.position.x, groundBounds.max.y, trapTrigger.transform.position.z + 0.85f)
+            : new Vector3(2.27f, groundBounds.max.y, 0.85f);
+        CreateChest(chestPos, trapTrigger);
+
+        int treeCount = CreateDecor(groundBounds, course, finishPos, start, chestPos, dekorLayer);
 
         GameObject systems = new GameObject(SunumSabitleri.SistemlerAdi);
         systems.AddComponent<GameManager>();
@@ -111,7 +124,7 @@ public static class SunumKurulum
         if (mainCam.GetComponent<CameraLayerCulling>() == null) mainCam.gameObject.AddComponent<CameraLayerCulling>();
 
         EditorSceneManager.MarkSceneDirty(scene);
-        Debug.Log("[Sunum] Kurulum tamam. Statik nesne: " + staticCount + ", LOD ağaç: " + treeCount + ", Bitiş konumu: " + finishPos);
+        Debug.Log("[Sunum] Kurulum tamam. Statik nesne: " + staticCount + ", LOD ağaç: " + treeCount + ", Bitiş konumu: " + finishPos + ", Sandık konumu: " + chestPos);
     }
 
     static bool IsStaticEnvironment(GameObject go, GameObject player)
@@ -124,6 +137,7 @@ public static class SunumKurulum
         if (go.GetComponentInParent<flyatplayer>(true) != null) return false;
         if (go.GetComponentInParent<triggerproje>(true) != null) return false;
         if (go.GetComponentInParent<FinishZone>(true) != null) return false;
+        if (go.GetComponentInParent<ChestTrap>(true) != null) return false;
         if (go.GetComponentInParent<LODGroup>(true) != null) return false;
         return true;
     }
@@ -171,7 +185,55 @@ public static class SunumKurulum
         CreatePrimitivePart(root.transform, PrimitiveType.Cube, "Bayrak", new Vector3(2.95f, 3.5f, 2.3f), new Vector3(1.2f, 0.7f, 0.05f), LoadMaterial(GuidKirmizi));
     }
 
-    static void CreatePrimitivePart(Transform parent, PrimitiveType type, string name, Vector3 localPos, Vector3 localScale, Material mat)
+    static void CreateChest(Vector3 pos, triggerproje trapTrigger)
+    {
+        Material wood = LoadMaterial(GuidKahverengi);
+        Material gold = LoadMaterial(GuidSari);
+        Material dark = LoadMaterial(GuidSiyah);
+        Material ruby = LoadMaterial(GuidKirmizi);
+
+        GameObject root = new GameObject(SunumSabitleri.SandikAdi);
+        root.transform.position = pos;
+
+        BoxCollider bodyCol = root.AddComponent<BoxCollider>();
+        bodyCol.isTrigger = false;
+        bodyCol.center = new Vector3(0f, 0.5f, 0f);
+        bodyCol.size = new Vector3(1.5f, 1.0f, 0.96f);
+
+        CreatePrimitivePart(root.transform, PrimitiveType.Cube, "AltTaban", new Vector3(0f, 0.04f, 0f), new Vector3(1.56f, 0.08f, 1.00f), dark);
+        CreatePrimitivePart(root.transform, PrimitiveType.Cube, "Govde", new Vector3(0f, 0.34f, 0f), new Vector3(1.50f, 0.60f, 0.94f), wood);
+        CreatePrimitivePart(root.transform, PrimitiveType.Cube, "AltKusak_Sol", new Vector3(-0.52f, 0.34f, 0f), new Vector3(0.14f, 0.62f, 0.98f), gold);
+        CreatePrimitivePart(root.transform, PrimitiveType.Cube, "AltKusak_Sag", new Vector3(0.52f, 0.34f, 0f), new Vector3(0.14f, 0.62f, 0.98f), gold);
+        CreatePrimitivePart(root.transform, PrimitiveType.Cylinder, "Hazine_Altin", new Vector3(0f, 0.62f, 0f), new Vector3(1.20f, 0.08f, 0.70f), gold);
+        CreatePrimitivePart(root.transform, PrimitiveType.Sphere, "Hazine_Yakut", new Vector3(0f, 0.70f, -0.05f), new Vector3(0.28f, 0.22f, 0.28f), ruby);
+
+        GameObject kapakPivot = new GameObject("KapakPivot");
+        kapakPivot.transform.SetParent(root.transform, false);
+        kapakPivot.transform.localPosition = new Vector3(0f, 0.64f, 0.45f);
+
+        CreatePrimitivePart(kapakPivot.transform, PrimitiveType.Cube, "Kapak", new Vector3(0f, 0.14f, -0.45f), new Vector3(1.52f, 0.28f, 0.96f), wood);
+        GameObject kapakUst = CreatePrimitivePartObj(kapakPivot.transform, PrimitiveType.Cylinder, "KapakUst", new Vector3(0f, 0.28f, -0.45f), new Vector3(0.34f, 0.75f, 0.94f), wood);
+        kapakUst.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+        CreatePrimitivePart(kapakPivot.transform, PrimitiveType.Cube, "KapakKusak_Sol", new Vector3(-0.52f, 0.20f, -0.45f), new Vector3(0.15f, 0.40f, 1.00f), gold);
+        CreatePrimitivePart(kapakPivot.transform, PrimitiveType.Cube, "KapakKusak_Sag", new Vector3(0.52f, 0.20f, -0.45f), new Vector3(0.15f, 0.40f, 1.00f), gold);
+        CreatePrimitivePart(kapakPivot.transform, PrimitiveType.Cube, "Kilit", new Vector3(0f, 0.02f, -0.95f), new Vector3(0.24f, 0.30f, 0.08f), gold);
+        CreatePrimitivePart(kapakPivot.transform, PrimitiveType.Cube, "AnahtarDeligi", new Vector3(0f, 0.00f, -0.995f), new Vector3(0.07f, 0.12f, 0.02f), dark);
+
+        GameObject lightGo = new GameObject("SandikIsigi");
+        lightGo.transform.SetParent(root.transform, false);
+        lightGo.transform.localPosition = new Vector3(0f, 1.85f, -0.45f);
+        Light pointLight = lightGo.AddComponent<Light>();
+        pointLight.type = LightType.Point;
+        pointLight.color = new Color(1f, 0.85f, 0.35f);
+        pointLight.intensity = 3.5f;
+        pointLight.range = 8f;
+        pointLight.shadows = LightShadows.None;
+
+        ChestTrap ct = root.AddComponent<ChestTrap>();
+        ct.Configure(kapakPivot.transform, trapTrigger);
+    }
+
+    static GameObject CreatePrimitivePartObj(Transform parent, PrimitiveType type, string name, Vector3 localPos, Vector3 localScale, Material mat)
     {
         GameObject go = GameObject.CreatePrimitive(type);
         go.name = name;
@@ -181,9 +243,15 @@ public static class SunumKurulum
         Collider c = go.GetComponent<Collider>();
         if (c != null) Object.DestroyImmediate(c);
         go.GetComponent<MeshRenderer>().sharedMaterial = mat;
+        return go;
     }
 
-    static int CreateDecor(Bounds ground, Bounds course, Vector3 finish, Vector3 start, int layer)
+    static void CreatePrimitivePart(Transform parent, PrimitiveType type, string name, Vector3 localPos, Vector3 localScale, Material mat)
+    {
+        CreatePrimitivePartObj(parent, type, name, localPos, localScale, mat);
+    }
+
+    static int CreateDecor(Bounds ground, Bounds course, Vector3 finish, Vector3 start, Vector3 chest, int layer)
     {
         Mesh[] canopy =
         {
@@ -216,7 +284,7 @@ public static class SunumKurulum
                 float yaw = (float)rng.NextDouble() * 360f;
                 Vector3 p = new Vector3(x + jx, ground.max.y, z + jz);
                 if (course.Contains(new Vector3(p.x, course.center.y, p.z))) continue;
-                if (FlatDistance(p, finish) < 8f || FlatDistance(p, start) < 8f) continue;
+                if (FlatDistance(p, finish) < 8f || FlatDistance(p, start) < 8f || FlatDistance(p, chest) < 8f) continue;
 
                 CreateTree(root.transform, "Agac_" + count.ToString("000"), p, scale, yaw, canopy, trunk, leaf, bark, layer);
                 count++;
