@@ -1,0 +1,128 @@
+# Game Design Document (GDD) — *Sunum: 3D Tuzaklı Parkur & Performans Optimizasyon Demosu*
+
+> [!NOTE]
+> Bu doküman Unity `6.6` (`6000.6.12f1`) üzerinde geliştirilen `sunum` projesinin oyun tasarımını, engel/tuzak mekaniklerini ve performans optimizasyon (Culling & LOD) mimarisini akademik sunuma hazır formatta tanımlar.
+
+---
+
+## 1. Oyun Kimliği (Game Overview)
+
+| Özellik | Değer |
+| --- | --- |
+| **Proje Adı** | Sunum — 3D Tuzaklı Parkur & Performans Optimizasyon Demosu |
+| **Tür** | 3D Fizik Tabanlı Engel Parkuru (Obstacle Course / Arcade Dodge) |
+| **Oyun Motoru** | Unity `6.6` (`6000.6.12f1`) |
+| **Render Pipeline** | Universal Render Pipeline (`URP 17.6.0`, Forward+) |
+| **Paketler** | Unity Input System (`1.20.1`), Cinemachine (`6.6.0`), uGUI (`2.6.0`) |
+| **Platform** | PC (Windows Standalone / Unity Editor) |
+| **Kontroller** | Klavye: `WASD` / Ok Tuşları (Hareket), `E` / `F` / `Enter` (Etkileşim), `R` (Yeniden Başlat), `Esc` (Çıkış) • Gamepad: Sol Analog (Hareket), South/West (Etkileşim) |
+| **Sunum / Debug Tuşları** | `F1` (Performans Paneli), `O` (Occlusion Culling Toggle), `L` (LOD Renk Modu), `B` (Düşük LOD Bias Toggle) |
+
+### Yüksek Konsept (High Concept)
+Oyuncunun dar koridorlar, zamanlı düşen bloklar, ölümcül dönen bariyerler/değirmen kanatları ve merak duygusunu cezalandıran etkileşimli bir tuzak sandığıyla dolu parkurda en az çarpmayla ve elenmeden yeşil bitiş alanına ulaşmaya çalıştığı; arka planda **4 katmanlı Culling** ve **3 seviyeli prosedürel LOD** mimarisiyle optimize edilmiş 3D aksiyon-parkur oyunu.
+
+---
+
+## 2. Temel Oynanış Döngüsü (Core Gameplay Loop)
+
+```mermaid
+flowchart LR
+    A["Başlangıç (33.45, 0.46, 0.50)"] --> B["Koridor & Duvarlardan Kaçınma"]
+    B --> C{"Yan Oda Kararı"}
+    C -- "Sandığa Git [E]" --> D["Tuzak: 4 Küre ile Elenme"]
+    C -- "Ana Yoldan Devam" --> E["Dönen Engellerden Geçiş"]
+    E -- "Çarpışma" --> F["Elenme (ELENDİN!)"]
+    E -- "Başarılı Geçiş" --> G["Bitiş Çizgisi (TEBRİKLER!)"]
+    D --> H["R ile Anında Tekrar"]
+    F --> H
+    G --> H
+    H --> A
+```
+
+- **Kazanma Koşulu:** Elenmeden yeşil bayraklı `Bitis_Cizgisi` (`(-12.46, 0.00, 55.20)`) alanına ulaşmak. Amaç parkuru en düşük **süre** ve en az **çarpma** sayısıyla tamamlamaktır.
+- **Kaybetme (Elenme) Koşulları:**
+  1. Sol yan odadaki **`Sandik_Tuzagi`** ile etkileşime geçip (`E`) yukarıdan inen 4 güdümlü topa yakalanmak.
+  2. Parkurdaki dönen bariyer veya değirmen kanatlarına (`spinner`) çarpmak.
+
+---
+
+## 3. Oyun Mekanikleri ve Tehlike Tasarımı
+
+### 3.1 Oyuncu Hareketi ve Fizik (`mover.cs`)
+- `Rigidbody.linearVelocity` tabanlı, `FixedUpdate` içinde çalışan fiziksel hareket (`moveSpeed = 10`).
+- `rb.sleepThreshold = 0f` ayarı ile oyuncu hareketsiz dursa bile dönen engellerin çarpışma tespiti kaçırılmaz.
+- Etkileşim, bitiş veya elenme durumlarında `GameManager.Instance.IsMovementLocked` hareketi kilitler.
+- Elenme anında oyuncu hızları sıfırlanarak `isKinematic = true` moduna alınır (PhysX uyarısı üretmeden dondurulur) ve oyuncu materyali **kırmızıya** döner.
+
+### 3.2 Kamera Sistemi
+- `CinemachineCamera` + `CinemachineFollow` (`FollowOffset: (0, 7, -10)`, `PositionDamping: (0.2, 0.2, 0.2)`) + `CinemachineHardLookAt`.
+- `Main Camera` üzerinde `useOcclusionCulling = true` ve `CameraLayerCulling` bileşeni aktiftir.
+
+### 3.3 Engel ve Tuzak Matrisi
+
+| Engel / Sistem | Script | Davranış | Sonuç |
+| --- | --- | --- | --- |
+| **Statik Duvarlar & Bloklar** | `Assets/scripts/obejecthit.cs`, `Assets/scripts/scorer.cs` | Temas edilen duvar `cyan` rengine döner, `"hit"` etiketi alır. `HashSet<GameObject>` sayesinde her engel en fazla 1 kez sayılır (tag yarış durumu ve zemin sayma hatası giderildi). | Elenmez; **Çarpma +1** ceza puanı |
+| **Zamanlı Düşen Engel (`düşen nesne`)** | `Assets/scripts/dropper.cs` | Başlangıçta görünmez ve yerçekimsizdir; `TimeToWait = 2.0 sn` (`Time.timeSinceLevelLoad`) sonra aktifleşip koridora düşer. | Geçişi daraltır, temasta **Çarpma +1** |
+| **Tuzaklı Hazine Sandığı (`Sandik_Tuzagi`)** | `Assets/scripts/Sistemler/ChestTrap.cs`, `Assets/scripts/triggerproje.cs`, `Assets/scripts/flyatplayer.cs` | Sol odada (`(2.27, 0.00, 0.85)`) sıcak Point Light ile oyuncuyu çeker. `3.6 m` mesafede `[E] Sandığı Aç` çıkar; etkileşimde oyuncu kilitlenir, menteşeli kapak (`KapakPivot`) `+75°` açılır ve `0.1 sn` sonra yukarıdaki (`y ≈ 13–14 m`) 4 ateş rengi küre (`speed = 30`) oyuncuyu takip ederek vurur. | **Anında Elenme (`ELENDİN!`)** |
+| **Dönen Bariyer & Değirmen (`dönen şey`)** | `Assets/scripts/spinner.cs` | Kare hızından bağımsız dönüş (`Time.deltaTime * 60f`). Alçak yatay bariyer (`Z = 28.4`, `yAngle = 1.25`) ve 4 kanatlı dikey değirmen (`Z = 50.6`, `zAngle = 1.1`). `CullingGroup` tarafından görünürlük bazlı yönetilir. | **Anında Elenme (`ELENDİN!`)** |
+
+---
+
+## 4. Bölüm Tasarımı (Level Design & Parkur Akışı)
+
+1. **Bölge 1 — Başlangıç & Kıvrımlı Sağ Koridor:** Oyuncu `(33.45, 0.46, 0.50)` konumunda başlar; açılı duvarlar oyuncuyu sola ve içeri yönlendirerek temel kontrol ısınmasını sağlar.
+2. **Bölge 2 — Üst Geçit & Gecikmeli Düşen Tuzak:** `(1.84, 8.98, 9.61)` konumundaki `düşen nesne`, 2 saniye sonunda aşağı düşerek zamanlama baskısı yaratır.
+3. **Bölge 3 — Sol Yan Oda ("Merak Tuzağı"):** Parkurun solunda şaşırtma duvarlı (`wall (8)`) kapalı oda. İçerideki ahşap/altın/yakut detaylı **`Sandik_Tuzagi`** ödül vaadiyle oyuncuyu çeker; açmaya çalışan oyuncu kaçamadan yukarıdan inen 4 kırmızı-turuncu topla elenir (Risk / Keşif tuzağı).
+4. **Bölge 4 — Dönen Engel Koridoru & Bitiş:** Kuzey geçişinden sonra alçak yatay dönen bariyer (`Z = 28.4`), yüksekte 4 kanatlı dikey değirmen (`Z = 50.6`) ve yeşil bayraklı **`Bitis_Cizgisi`** (`(-12.46, 0.00, 55.20)`).
+
+---
+
+## 5. Kullanıcı Arayüzü (UI / HUD) ve Geri Bildirim
+
+Ek kurulum veya harici font bağımlılığı gerektirmeyen **IMGUI** tabanlı `Assets/scripts/Sistemler/GameHUD.cs` (1080p referans ölçekli):
+
+- **Sol Üst Panel:** Canlı **Süre (`sn`)** ve **Çarpma** sayacı.
+- **Alt Orta Alan:**
+  - İlk `6 sn`: Hareket ve hedef yönergesi.
+  - Sandık menzilinde: Altın renkli **`[E] Sandığı Aç`** uyarısı.
+  - Sandık açılırken: **`Sandık açılıyor...`** başlığı ve dolum çubuğu.
+- **Oyun Sonu Ekranları:**
+  - Elenmede kırmızı **`ELENDİN!`**, elenme sebebi, süre/çarpma özeti ve tıklanabilir **`Tekrar Dene (R)`** butonu.
+  - Bitişte yeşil **`TEBRİKLER!`** ekranı ve yeniden başlatma bilgisi.
+- **Sağ Üst Telemetri Paneli (`F1`):** Canlı **FPS**, **Frustum / Occlusion** durumu, **Dekor katman mesafe culling**, **CullingGroup görünür nesne sayısı**, **Yakın / Orta / Uzak / Menzil dışı** bant dağılımı, **aktif dönen engel** sayısı, **LOD grup** sayısı ve **LOD Bias** değeri.
+
+---
+
+## 6. Teknik Mimari & Performans Optimizasyonu
+
+### 6.1 4 Katmanlı Culling Mimarisi
+
+1. **Frustum Culling:** Kamera görüş konisi dışındaki nesneler varsayılan olarak çizilmez.
+2. **Static Occlusion Culling (Umbra):** Sahnedeki `33` statik duvar ve zemin `Occluder Static` + `Occludee Static` işaretlenerek bake alındı (`smallestOccluder = 1`, `smallestHole = 0.25`, `backfaceThreshold = 100`). Duvar arkasında kalan nesneler GPU'ya gönderilmez (`O` tuşu ile canlı aç/kapat).
+3. **Per-Layer Spherical Distance Culling (`Assets/scripts/Sistemler/CameraLayerCulling.cs`):** `Dekor` katmanındaki (Layer 6) çevre nesneleri kameradan **`120 m`** ötesinde küresel (`layerCullSpherical = true`) olarak kesilir.
+4. **CullingGroup API ile Görünürlük & CPU Culling (`Assets/scripts/Sistemler/VisibilityCullingManager.cs`):**
+   - Toplam **`105`** adet `BoundingSphere` (`102` LOD ağaç + `3` dönen engel) takip edilir.
+   - Mesafe bantları: **0–20 m (Yakın)**, **20–50 m (Orta)**, **50–100 m (Uzak)**, **100 m+ (Menzil dışı)**.
+   - Kamerada görünmeyen dönen engellerin `spinner.enabled` değeri kapatılarak gereksiz `Update()` CPU maliyeti sıfırlanır (fail-safe korumalı).
+
+### 6.2 3 Seviyeli Prosedürel LOD Sistemi (`_Dekor_LOD` — `102` Ağaç)
+
+Parkur çevresindeki `102` ağaçta `LODFadeMode.CrossFade` (`animateCrossFading = true`) geçişli `LODGroup` ve `Assets/Generated/LOD/` altında 6 prosedürel mesh yer alır.
+
+| LOD Seviyesi | Ekran Yüksekliği Eşiği | Mesh Yapısı (Taç + Gövde) | Ağaç Başına Üçgen | Tasarruf | Gölge |
+| --- | --- | --- | --- | --- | --- |
+| **LOD0** | `≥ %30` | `32×24` küre taç + `16` kenar gövde | `1.568` üçgen | Baz (%0) | Açık |
+| **LOD1** | `≥ %12` | `14×10` küre taç + `8` kenar gövde | `296` üçgen | **%81,1** | Açık |
+| **LOD2** | `≥ %3` | `6×4` küre taç + `4` kenar gövde | `56` üçgen | **%96,4** | **Kapalı** |
+| **Culled** | `< %3` | — | `0` üçgen | **%100** | — |
+
+- **Canlı Demo & Doğrulama (`Assets/scripts/Sistemler/LodDebugController.cs`):**
+  - **`L` tuşu:** `MaterialPropertyBlock` kullanarak materyal kopyası (draw call / bellek artışı) üretmeden LOD seviyelerini renklendirir (**Yeşil = LOD0**, **Sarı = LOD1**, **Kırmızı = LOD2**).
+  - **`B` tuşu:** `QualitySettings.lodBias` değerini `2.0` ↔ `0.4` arasında değiştirerek uzak LOD geçişlerini yakından gösterir.
+
+### 6.3 Unity `6.6` (`6000.6.12f1`) Kalite Güvencesi
+- **Fast Enter Play Mode (Domain Reload Kapalı):** Tüm statik referanslar `[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]` ile sıfırlanır.
+- **Sıfır Hata / Sıfır Uyarı:** Unity 6.5/6.6'da kullanımdan kalkan (`GetInstanceID`, `FindObjectsSortMode`, `FindObjectOfType`, eski Input Manager vb.) API'lerden kaçınılmıştır.
+- **Tek Tıkla Idempotent Kurulum (`Assets/Editor/SunumKurulum.cs`):** `Tools > Sunum > Hepsini Kur (Oyun + LOD + Culling)` menüsüyle bitiş çizgisi, sandık tuzağı, 102 LOD ağaç, sistem yöneticisi ve Umbra bake tek seferde yeniden oluşturulabilir.
+- **Otomatik Doğrulama:** Batch kurulum + Occlusion bake ve 3 senaryolu Play-Mode smoke test (`SMOKE_CHEST_RANGE`, `SMOKE_CHEST_ELIM`, `SMOKE_SPINNER_ELIM`, `SMOKE_VICTORY`) `errors=0` ve sıfır uyarı ile tamamlanmıştır.
