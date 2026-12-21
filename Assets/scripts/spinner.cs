@@ -1,20 +1,23 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public class spinner : MonoBehaviour
 {
+    public static readonly List<spinner> All = new List<spinner>();
+
     [SerializeField] float xAngle = 0f;
     [SerializeField] float yAngle = 0f;
     [SerializeField] float zAngle = 0f;
 
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    static void ResetStatics() { All.Clear(); }
 
-    void Start()
-    {
-        
-    }
+    void Awake() { if (!All.Contains(this)) All.Add(this); }
 
-    
+    void OnDestroy() { All.Remove(this); }
+
     void Update()
     {
-        transform.Rotate(xAngle, yAngle , zAngle);
+        transform.Rotate(new Vector3(xAngle, yAngle, zAngle) * (Time.deltaTime * 60f));
     }
 }

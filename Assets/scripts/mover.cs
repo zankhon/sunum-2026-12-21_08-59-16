@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 public class mover : MonoBehaviour
 {
@@ -8,27 +9,40 @@ public class mover : MonoBehaviour
     void Start()
     {
         rb = GetComponent<Rigidbody>();
+        PrintInstruction();
     }
 
     void FixedUpdate()
     {
-        float xValue = Input.GetAxis("Horizontal") * moveSpeed;
-        float zValue = Input.GetAxis("Vertical") * moveSpeed;
-
-        rb.linearVelocity = new Vector3(xValue, rb.linearVelocity.y, zValue);
+        if (rb == null) return;
+        bool locked = GameManager.Instance != null && GameManager.Instance.IsFinished;
+        Vector2 input = locked ? Vector2.zero : ReadMoveInput();
+        rb.linearVelocity = new Vector3(input.x * moveSpeed, rb.linearVelocity.y, input.y * moveSpeed);
     }
+
+    static Vector2 ReadMoveInput()
+    {
+        Vector2 v = Vector2.zero;
+        Keyboard kb = Keyboard.current;
+        if (kb != null)
+        {
+            if (kb.aKey.isPressed || kb.leftArrowKey.isPressed) v.x -= 1f;
+            if (kb.dKey.isPressed || kb.rightArrowKey.isPressed) v.x += 1f;
+            if (kb.sKey.isPressed || kb.downArrowKey.isPressed) v.y -= 1f;
+            if (kb.wKey.isPressed || kb.upArrowKey.isPressed) v.y += 1f;
+        }
+        Gamepad gp = Gamepad.current;
+        if (gp != null)
+        {
+            Vector2 stick = gp.leftStick.ReadValue();
+            if (stick.sqrMagnitude > v.sqrMagnitude) v = stick;
+        }
+        return Vector2.ClampMagnitude(v, 1f);
+    }
+
     void PrintInstruction()
     {
         Debug.Log("Hoşgeldin");
-        Debug.Log("wasd ile hareket et");
-
-
+        Debug.Log("WASD / ok tuşları ile hareket et, yeşil bitiş alanına ulaş");
     }
-
-
-
-
-
 }
-
-
