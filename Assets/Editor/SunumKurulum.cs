@@ -172,6 +172,15 @@ public static class SunumKurulum
             if (pr != null) pr.sharedMaterial = redToon;
         }
 
+        foreach (GameObject root in roots)
+        {
+            foreach (dropper existingDrop in root.GetComponentsInChildren<dropper>(true))
+            {
+                existingDrop.ConfigureProximity(13.5f);
+                EditorUtility.SetDirty(existingDrop);
+            }
+        }
+
         RuntimeAnimatorController playerCtrl = BuildOrUpdatePlayerAnimator();
         SetupPlayerCharacter(player, playerCtrl);
 
@@ -616,8 +625,8 @@ public static class SunumKurulum
         CreateStaticWall(root.transform, "Slalom_Duvar_2", new Vector3(-7.7f, 0.53f, 96.0f), new Vector3(10.2f, 1.43f, 1.04f), gray, ref staticCount); obstacles++;
         CreateStaticWall(root.transform, "Slalom_Ada", new Vector3(-10.0f, 0.53f, 103.0f), new Vector3(6.4f, 1.43f, 1.8f), gray, ref staticCount); obstacles++;
 
-        CreateProximityDropper(root.transform, "Dusen_Tuzak_1", new Vector3(-5.0f, groundY + 9.0f, 91.5f), new Vector3(2.4f, 0.8f, 2.4f), purple, 11f); obstacles++;
-        CreateProximityDropper(root.transform, "Dusen_Tuzak_2", new Vector3(-15.0f, groundY + 9.0f, 98.5f), new Vector3(2.4f, 0.8f, 2.4f), purple, 11f); obstacles++;
+        CreateProximityDropper(root.transform, "Dusen_Tuzak_1", new Vector3(-5.0f, groundY + 9.0f, 92.5f), new Vector3(2.1f, 0.9f, 2.1f), purple, 13.5f); obstacles++;
+        CreateProximityDropper(root.transform, "Dusen_Tuzak_2", new Vector3(-15.0f, groundY + 9.0f, 99.5f), new Vector3(2.1f, 0.9f, 2.1f), purple, 13.5f); obstacles++;
 
         // Etap C — Çift Dönen Pervane & Süpürücü (Z = 117, 125)
         CreateSpinnerBar(root.transform, "Donen_Pervane_Sol", new Vector3(-13.6f, 0.52f, 117.0f), new Vector3(6.6f, 1.0f, 0.72f), brown, 0f, 1.45f, 0f); obstacles++;

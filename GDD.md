@@ -44,6 +44,7 @@ flowchart LR
   1. Sol yan odadaki **`Sandik_Tuzagi`** ile etkileşime geçip (`E`) yukarıdan inen 4 güdümlü topa yakalanmak.
   2. Parkurdaki dönen bariyer, çift pervane veya süpürücüye (`spinner`) çarpmak.
   3. Yeni etaplardaki kayan kırmızı bariyer veya kıskaç kapılarına (`MovingObstacle`) çarpmak.
+  4. Yukarıdan geliş uyarısıyla (`1.25 sn` yer hedefi + ışık + sallanma) düşen bloklara (`dropper`) yakalanmak.
 
 ---
 
@@ -66,7 +67,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | **Statik Duvarlar & Bloklar** | `Assets/scripts/obejecthit.cs`, `Assets/scripts/scorer.cs` | Temas edilen duvar `cyan` rengine döner, `"hit"` etiketi alır. `HashSet<GameObject>` sayesinde her engel en fazla 1 kez sayılır (tag yarış durumu ve zemin sayma hatası giderildi). | Elenmez; **Çarpma +1** ceza puanı |
 | **Kayan Bariyerler & Kıskaçlar (`_Yeni_Parkur`)** | `Assets/scripts/Sistemler/MovingObstacle.cs` | `Z = 69–81` arası 3 şaşırtmalı kayan bariyer ve `Z = 135–142` arası 2 senkron kıskaç çifti (`Mathf.Sin`). | **Anında Elenme (`ELENDİN!`)** |
-| **Zamanlı / Yakınlık Tetikli Düşen Bloklar** | `Assets/scripts/dropper.cs` | Başlangıçta görünmez ve yerçekimsizdir. `düşen nesne` `TimeToWait = 2.0 sn` sonra, yeni `Dusen_Tuzak_1/2` ise oyuncu `11 m` yaklaştığında aktifleşip düşer. | Geçişi daraltır, temasta **Çarpma +1** |
+| **Yakınlık Tetikli & Uyarılı Düşen Bloklar** | `Assets/scripts/dropper.cs` | Oyuncu `13.5 m` yaklaştığında `6.2 m` yükseklikte belirip `1.25 sn` boyunca sallanır, sarı→kırmızı yanıp söner ve yerde büyüyen hedef karesi + kırmızı-turuncu ışıkla uyarır; ardından hızla düşer. | **Anında Elenme (`ELENDİN!`)** |
 | **Tuzaklı Hazine Sandığı (`Sandik_Tuzagi`)** | `Assets/scripts/Sistemler/ChestTrap.cs`, `Assets/scripts/triggerproje.cs`, `Assets/scripts/flyatplayer.cs` | Sol odada (`(2.27, 0.00, 0.85)`) sıcak Point Light ile oyuncuyu çeker. `3.6 m` mesafede `[E] Sandığı Aç` çıkar; etkileşimde oyuncu kilitlenir, menteşeli kapak (`KapakPivot`) `+75°` açılır ve `0.1 sn` sonra yukarıdaki (`y ≈ 13–14 m`) 4 ateş rengi küre (`speed = 30`) oyuncuyu takip ederek vurur. | **Anında Elenme (`ELENDİN!`)** |
 | **Dönen Bariyer & Değirmen (`dönen şey`)** | `Assets/scripts/spinner.cs` | Kare hızından bağımsız dönüş (`Time.deltaTime * 60f`). Alçak yatay bariyer (`Z = 28.4`, `yAngle = 1.25`) ve 4 kanatlı dikey değirmen (`Z = 50.6`, `zAngle = 1.1`). `CullingGroup` tarafından görünürlük bazlı yönetilir. | **Anında Elenme (`ELENDİN!`)** |
 
