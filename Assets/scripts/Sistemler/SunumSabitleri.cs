@@ -7,4 +7,5 @@ public static class SunumSabitleri
     public const string SandikAdi = "Sandik_Tuzagi";
     public const string BinalarKokAdi = "_ArkaPlan_Binalar";
     public const string KarakterModelAdi = "KarakterModel";
+    public const string YeniParkurKokAdi = "_Yeni_Parkur";
 }

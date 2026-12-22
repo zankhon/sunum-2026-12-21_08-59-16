@@ -23,6 +23,8 @@ public static class SunumKurulum
     const string GuidKirmizi = "9b7bf68c0ff5e544ba00fe46d6d4f43e";
     const string GuidSari = "08f011e7e30a3fc48a691f7d800519ac";
     const string GuidSiyah = "43a0f55b9d386a047bd3f313a45697af";
+    const string GuidGri = "4df321ef2b46e824c8929aab99284d6f";
+    const string GuidMor = "70fbd0c7938f7344581b81c8a8965482";
 
     // Toon Shaders Pro
     const string GuidToonShader = "1035ba4200ea08f41befac01b4c9d952";
@@ -49,8 +51,8 @@ public static class SunumKurulum
 
     const float TrunkHeight = 2.2f;
     const float CanopyRadius = 1.6f;
-    const int MaxTrees = 120;
-    const float TreeSpacing = 15f;
+    const int MaxTrees = 140;
+    const float TreeSpacing = 17f;
 
     static readonly HashSet<string> PlaceholderBackdropCubes = new HashSet<string>
     {
@@ -113,7 +115,8 @@ public static class SunumKurulum
                 || r.name == SunumSabitleri.BitisAdi
                 || r.name == SunumSabitleri.SistemlerAdi
                 || r.name == SunumSabitleri.SandikAdi
-                || r.name == SunumSabitleri.BinalarKokAdi)
+                || r.name == SunumSabitleri.BinalarKokAdi
+                || r.name == SunumSabitleri.YeniParkurKokAdi)
             {
                 Object.DestroyImmediate(r);
             }
@@ -157,6 +160,11 @@ public static class SunumKurulum
         Renderer groundRenderer = ground.GetComponent<Renderer>();
         if (groundRenderer == null) throw new System.Exception("[Sunum] ground üzerinde Renderer yok.");
 
+        // Bitiş çizgisi tarafına (+Z) doğru zemini ~100 m uzat (200 m x 302 m).
+        ground.transform.localPosition = new Vector3(0f, 0f, 50f);
+        ground.transform.localScale = new Vector3(20f, 1f, 30.2f);
+        Physics.SyncTransforms();
+
         Material redToon = LoadMaterial(GuidKirmizi);
         foreach (flyatplayer proj in projectiles)
         {
@@ -189,7 +197,10 @@ public static class SunumKurulum
         }
         course.Expand(new Vector3(16f, 0f, 16f));
 
-        Vector3 finishPos = ComputeFinishPosition(hazards, start, groundBounds);
+        int newObstacleCount = CreateExtendedParkour(groundBounds.max.y, ref staticCount, out Bounds newCourseBounds);
+        course.Encapsulate(newCourseBounds);
+
+        Vector3 finishPos = new Vector3(-10.0f, groundBounds.max.y, 152.0f);
         CreateFinish(finishPos);
 
         Vector3 chestPos = trapTrigger != null
@@ -212,9 +223,11 @@ public static class SunumKurulum
         EditorSceneManager.MarkSceneDirty(scene);
         Debug.Log("[Sunum] Kurulum tamam. Toon materyal: " + upgradedMats
                   + ", Gizlenen küp: " + hiddenPlaceholders
+                  + ", Yeni engel: " + newObstacleCount
                   + ", Bina: " + buildingCount
                   + ", Statik nesne: " + staticCount
                   + ", LOD ağaç: " + treeCount
+                  + ", Ground maxZ: " + groundBounds.max.z.ToString("0.0")
                   + ", Bitiş: " + finishPos
                   + ", Sandık: " + chestPos);
     }
@@ -521,7 +534,21 @@ public static class SunumKurulum
             // Behind east start walls (X = 45.2, Z <= 12.0)
             new BuildingPlacement( 54.5f, groundY,  -4.0f, 270f, 1.45f, false),
             new BuildingPlacement( 54.5f, groundY,  10.0f, 270f, 1.50f, true),
-            new BuildingPlacement( 34.0f, groundY,  22.0f, 180f, 1.40f, false)
+            new BuildingPlacement( 34.0f, groundY,  22.0f, 180f, 1.40f, false),
+
+            // West flanking extended parkour (X = -27.5)
+            new BuildingPlacement(-27.5f, groundY,  76.0f,  90f, 1.45f, false),
+            new BuildingPlacement(-27.5f, groundY, 108.0f, 270f, 1.50f, true),
+            new BuildingPlacement(-27.5f, groundY, 140.0f,  90f, 1.45f, false),
+
+            // East flanking extended parkour (X = 8.5)
+            new BuildingPlacement(  8.5f, groundY,  76.0f, 270f, 1.50f, true),
+            new BuildingPlacement(  8.5f, groundY, 108.0f, 270f, 1.45f, false),
+            new BuildingPlacement(  8.5f, groundY, 140.0f, 270f, 1.50f, true),
+
+            // North behind finish wall (Z = 169)
+            new BuildingPlacement(-16.0f, groundY, 169.0f, 180f, 1.45f, false),
+            new BuildingPlacement( -3.5f, groundY, 169.0f, 180f, 1.50f, true)
         };
 
         GameObject root = new GameObject(SunumSabitleri.BinalarKokAdi);
@@ -564,6 +591,109 @@ public static class SunumKurulum
         return count;
     }
 
+    static int CreateExtendedParkour(float groundY, ref int staticCount, out Bounds newCourseBounds)
+    {
+        Material gray = LoadMaterial(GuidGri);
+        Material red = LoadMaterial(GuidKirmizi);
+        Material purple = LoadMaterial(GuidMor);
+        Material brown = LoadMaterial(GuidKahverengi);
+
+        GameObject root = new GameObject(SunumSabitleri.YeniParkurKokAdi);
+        int obstacles = 0;
+
+        // Dış koridor uzatma duvarları (mevcut koridor X=-17.91 ve X=-2.11 devamı).
+        CreateStaticWall(root.transform, "Koridor_Duvar_Sol", new Vector3(-17.91f, 0.53f, 111.5f), new Vector3(1.04f, 1.43f, 94.0f), gray, ref staticCount);
+        CreateStaticWall(root.transform, "Koridor_Duvar_Sag", new Vector3(-2.11f, 0.53f, 110.5f), new Vector3(1.04f, 1.43f, 96.0f), gray, ref staticCount);
+        CreateStaticWall(root.transform, "Koridor_Duvar_Kuzey", new Vector3(-10.0f, 0.53f, 158.5f), new Vector3(16.8f, 1.43f, 1.04f), gray, ref staticCount);
+
+        // Etap A — Kayan Bariyer Geçidi (Z = 69, 75, 81)
+        CreateMovingBlock(root.transform, "Kayan_Engel_1", new Vector3(-10.0f, 0.65f, 69.0f), new Vector3(6.0f, 1.3f, 0.85f), red, new Vector3(3.8f, 0f, 0f), 1.9f, 0f); obstacles++;
+        CreateMovingBlock(root.transform, "Kayan_Engel_2", new Vector3(-10.0f, 0.65f, 75.0f), new Vector3(6.0f, 1.3f, 0.85f), red, new Vector3(3.8f, 0f, 0f), 2.1f, 3.14f); obstacles++;
+        CreateMovingBlock(root.transform, "Kayan_Engel_3", new Vector3(-10.0f, 0.65f, 81.0f), new Vector3(6.0f, 1.3f, 0.85f), red, new Vector3(3.8f, 0f, 0f), 2.0f, 1.57f); obstacles++;
+
+        // Etap B — Dar Slalom + Yakınlık Tetikli Düşen Bloklar (Z = 89..103)
+        CreateStaticWall(root.transform, "Slalom_Duvar_1", new Vector3(-12.3f, 0.53f, 89.0f), new Vector3(10.2f, 1.43f, 1.04f), gray, ref staticCount); obstacles++;
+        CreateStaticWall(root.transform, "Slalom_Duvar_2", new Vector3(-7.7f, 0.53f, 96.0f), new Vector3(10.2f, 1.43f, 1.04f), gray, ref staticCount); obstacles++;
+        CreateStaticWall(root.transform, "Slalom_Ada", new Vector3(-10.0f, 0.53f, 103.0f), new Vector3(6.4f, 1.43f, 1.8f), gray, ref staticCount); obstacles++;
+
+        CreateProximityDropper(root.transform, "Dusen_Tuzak_1", new Vector3(-5.0f, groundY + 9.0f, 91.5f), new Vector3(2.4f, 0.8f, 2.4f), purple, 11f); obstacles++;
+        CreateProximityDropper(root.transform, "Dusen_Tuzak_2", new Vector3(-15.0f, groundY + 9.0f, 98.5f), new Vector3(2.4f, 0.8f, 2.4f), purple, 11f); obstacles++;
+
+        // Etap C — Çift Dönen Pervane & Süpürücü (Z = 117, 125)
+        CreateSpinnerBar(root.transform, "Donen_Pervane_Sol", new Vector3(-13.6f, 0.52f, 117.0f), new Vector3(6.6f, 1.0f, 0.72f), brown, 0f, 1.45f, 0f); obstacles++;
+        CreateSpinnerBar(root.transform, "Donen_Pervane_Sag", new Vector3(-6.4f, 0.52f, 117.0f), new Vector3(6.6f, 1.0f, 0.72f), brown, 0f, -1.45f, 0f); obstacles++;
+        CreateSpinnerBar(root.transform, "Donen_Supurucu", new Vector3(-10.0f, 0.52f, 125.0f), new Vector3(10.5f, 1.0f, 0.72f), brown, 0f, -1.6f, 0f); obstacles++;
+
+        // Etap D — Son Kıskaç Kapıları (Z = 135, 142)
+        CreateMovingBlock(root.transform, "Kiskac_1_Sol", new Vector3(-14.0f, 0.75f, 135.0f), new Vector3(3.4f, 1.5f, 1.1f), red, new Vector3(1.8f, 0f, 0f), 2.3f, 0f); obstacles++;
+        CreateMovingBlock(root.transform, "Kiskac_1_Sag", new Vector3(-6.0f, 0.75f, 135.0f), new Vector3(3.4f, 1.5f, 1.1f), red, new Vector3(-1.8f, 0f, 0f), 2.3f, 0f); obstacles++;
+        CreateMovingBlock(root.transform, "Kiskac_2_Sol", new Vector3(-14.0f, 0.75f, 142.0f), new Vector3(3.4f, 1.5f, 1.1f), red, new Vector3(1.8f, 0f, 0f), 2.5f, 3.14f); obstacles++;
+        CreateMovingBlock(root.transform, "Kiskac_2_Sag", new Vector3(-6.0f, 0.75f, 142.0f), new Vector3(3.4f, 1.5f, 1.1f), red, new Vector3(-1.8f, 0f, 0f), 2.5f, 3.14f); obstacles++;
+
+        newCourseBounds = new Bounds(new Vector3(-10.0f, 2.0f, 110.0f), new Vector3(30.0f, 10.0f, 112.0f));
+        return obstacles;
+    }
+
+    static void CreateStaticWall(Transform parent, string name, Vector3 pos, Vector3 scale, Material mat, ref int staticCount)
+    {
+        GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        go.name = name;
+        go.transform.SetParent(parent, false);
+        go.transform.position = pos;
+        go.transform.localScale = scale;
+        go.GetComponent<MeshRenderer>().sharedMaterial = mat;
+        go.AddComponent<obejecthit>();
+        StaticEditorFlags flags = StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic;
+        GameObjectUtility.SetStaticEditorFlags(go, flags);
+        staticCount++;
+    }
+
+    static void CreateMovingBlock(Transform parent, string name, Vector3 pos, Vector3 scale, Material mat, Vector3 offset, float speed, float phase)
+    {
+        GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        go.name = name;
+        go.transform.SetParent(parent, false);
+        go.transform.position = pos;
+        go.transform.localScale = scale;
+        go.GetComponent<MeshRenderer>().sharedMaterial = mat;
+        go.AddComponent<obejecthit>();
+        MovingObstacle mo = go.AddComponent<MovingObstacle>();
+        mo.Configure(offset, speed, phase, true);
+    }
+
+    static void CreateProximityDropper(Transform parent, string name, Vector3 pos, Vector3 scale, Material mat, float triggerDist)
+    {
+        GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        go.name = name;
+        go.transform.SetParent(parent, false);
+        go.transform.position = pos;
+        go.transform.localScale = scale;
+        go.GetComponent<MeshRenderer>().sharedMaterial = mat;
+        Rigidbody rb = go.AddComponent<Rigidbody>();
+        rb.mass = 5f;
+        rb.useGravity = false;
+        go.AddComponent<obejecthit>();
+        dropper dr = go.AddComponent<dropper>();
+        dr.ConfigureProximity(triggerDist);
+    }
+
+    static void CreateSpinnerBar(Transform parent, string name, Vector3 pos, Vector3 scale, Material mat, float xAngle, float yAngle, float zAngle)
+    {
+        GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        go.name = name;
+        go.transform.SetParent(parent, false);
+        go.transform.position = pos;
+        go.transform.localScale = scale;
+        go.GetComponent<MeshRenderer>().sharedMaterial = mat;
+        go.AddComponent<obejecthit>();
+        spinner sp = go.AddComponent<spinner>();
+        SerializedObject so = new SerializedObject(sp);
+        so.FindProperty("xAngle").floatValue = xAngle;
+        so.FindProperty("yAngle").floatValue = yAngle;
+        so.FindProperty("zAngle").floatValue = zAngle;
+        so.ApplyModifiedPropertiesWithoutUndo();
+    }
+
     static bool IsStaticEnvironment(GameObject go, GameObject player)
     {
         MeshRenderer mr = go.GetComponent<MeshRenderer>();
@@ -572,6 +702,7 @@ public static class SunumKurulum
         if (PlaceholderBackdropCubes.Contains(go.name)) return false;
         if (go.GetComponentInParent<Rigidbody>(true) != null) return false;
         if (go.GetComponentInParent<spinner>(true) != null) return false;
+        if (go.GetComponentInParent<MovingObstacle>(true) != null) return false;
         if (go.GetComponentInParent<dropper>(true) != null) return false;
         if (go.GetComponentInParent<flyatplayer>(true) != null) return false;
         if (go.GetComponentInParent<triggerproje>(true) != null) return false;

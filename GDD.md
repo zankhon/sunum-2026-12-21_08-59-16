@@ -39,10 +39,11 @@ flowchart LR
     H --> A
 ```
 
-- **Kazanma Koşulu:** Elenmeden yeşil bayraklı `Bitis_Cizgisi` (`(-12.46, 0.00, 55.20)`) alanına ulaşmak. Amaç parkuru en düşük **süre** ve en az **çarpma** sayısıyla tamamlamaktır.
+- **Kazanma Koşulu:** Elenmeden yeşil bayraklı `Bitis_Cizgisi` (`(-10.00, 0.00, 152.00)`) alanına ulaşmak. Amaç parkuru en düşük **süre** ve en az **çarpma** sayısıyla tamamlamaktır.
 - **Kaybetme (Elenme) Koşulları:**
   1. Sol yan odadaki **`Sandik_Tuzagi`** ile etkileşime geçip (`E`) yukarıdan inen 4 güdümlü topa yakalanmak.
-  2. Parkurdaki dönen bariyer veya değirmen kanatlarına (`spinner`) çarpmak.
+  2. Parkurdaki dönen bariyer, çift pervane veya süpürücüye (`spinner`) çarpmak.
+  3. Yeni etaplardaki kayan kırmızı bariyer veya kıskaç kapılarına (`MovingObstacle`) çarpmak.
 
 ---
 
@@ -64,7 +65,8 @@ flowchart LR
 | Engel / Sistem | Script | Davranış | Sonuç |
 | --- | --- | --- | --- |
 | **Statik Duvarlar & Bloklar** | `Assets/scripts/obejecthit.cs`, `Assets/scripts/scorer.cs` | Temas edilen duvar `cyan` rengine döner, `"hit"` etiketi alır. `HashSet<GameObject>` sayesinde her engel en fazla 1 kez sayılır (tag yarış durumu ve zemin sayma hatası giderildi). | Elenmez; **Çarpma +1** ceza puanı |
-| **Zamanlı Düşen Engel (`düşen nesne`)** | `Assets/scripts/dropper.cs` | Başlangıçta görünmez ve yerçekimsizdir; `TimeToWait = 2.0 sn` (`Time.timeSinceLevelLoad`) sonra aktifleşip koridora düşer. | Geçişi daraltır, temasta **Çarpma +1** |
+| **Kayan Bariyerler & Kıskaçlar (`_Yeni_Parkur`)** | `Assets/scripts/Sistemler/MovingObstacle.cs` | `Z = 69–81` arası 3 şaşırtmalı kayan bariyer ve `Z = 135–142` arası 2 senkron kıskaç çifti (`Mathf.Sin`). | **Anında Elenme (`ELENDİN!`)** |
+| **Zamanlı / Yakınlık Tetikli Düşen Bloklar** | `Assets/scripts/dropper.cs` | Başlangıçta görünmez ve yerçekimsizdir. `düşen nesne` `TimeToWait = 2.0 sn` sonra, yeni `Dusen_Tuzak_1/2` ise oyuncu `11 m` yaklaştığında aktifleşip düşer. | Geçişi daraltır, temasta **Çarpma +1** |
 | **Tuzaklı Hazine Sandığı (`Sandik_Tuzagi`)** | `Assets/scripts/Sistemler/ChestTrap.cs`, `Assets/scripts/triggerproje.cs`, `Assets/scripts/flyatplayer.cs` | Sol odada (`(2.27, 0.00, 0.85)`) sıcak Point Light ile oyuncuyu çeker. `3.6 m` mesafede `[E] Sandığı Aç` çıkar; etkileşimde oyuncu kilitlenir, menteşeli kapak (`KapakPivot`) `+75°` açılır ve `0.1 sn` sonra yukarıdaki (`y ≈ 13–14 m`) 4 ateş rengi küre (`speed = 30`) oyuncuyu takip ederek vurur. | **Anında Elenme (`ELENDİN!`)** |
 | **Dönen Bariyer & Değirmen (`dönen şey`)** | `Assets/scripts/spinner.cs` | Kare hızından bağımsız dönüş (`Time.deltaTime * 60f`). Alçak yatay bariyer (`Z = 28.4`, `yAngle = 1.25`) ve 4 kanatlı dikey değirmen (`Z = 50.6`, `zAngle = 1.1`). `CullingGroup` tarafından görünürlük bazlı yönetilir. | **Anında Elenme (`ELENDİN!`)** |
 
@@ -75,23 +77,27 @@ flowchart LR
 1. **Bölge 1 — Başlangıç & Kıvrımlı Sağ Koridor:** Oyuncu `(33.45, 0.46, 0.50)` konumunda başlar; açılı duvarlar oyuncuyu sola ve içeri yönlendirerek temel kontrol ısınmasını sağlar.
 2. **Bölge 2 — Üst Geçit & Gecikmeli Düşen Tuzak:** `(1.84, 8.98, 9.61)` konumundaki `düşen nesne`, 2 saniye sonunda aşağı düşerek zamanlama baskısı yaratır.
 3. **Bölge 3 — Sol Yan Oda ("Merak Tuzağı"):** Parkurun solunda şaşırtma duvarlı (`wall (8)`) kapalı oda. İçerideki ahşap/altın/yakut detaylı **`Sandik_Tuzagi`** ödül vaadiyle oyuncuyu çeker; açmaya çalışan oyuncu kaçamadan yukarıdan inen 4 kırmızı-turuncu topla elenir (Risk / Keşif tuzağı).
-4. **Bölge 4 — Dönen Engel Koridoru & Bitiş:** Kuzey geçişinden sonra alçak yatay dönen bariyer (`Z = 28.4`), yüksekte 4 kanatlı dikey değirmen (`Z = 50.6`) ve yeşil bayraklı **`Bitis_Cizgisi`** (`(-12.46, 0.00, 55.20)`).
+4. **Bölge 4 — İlk Dönen Engel Koridoru:** Alçak yatay dönen bariyer (`Z = 28.4`) ve yüksekte 4 kanatlı dikey değirmen (`Z = 50.6`).
+5. **Bölge 5 — Genişletilmiş Parkur (`_Yeni_Parkur`, `Z = 62.5 .. 158.5`, `ground`: `200 m × 302 m`):**
+   - **Etap A — Kayan Bariyer Geçidi (`Z = 69, 75, 81`):** 3 adet ölümcül kayan kırmızı bariyer (`Kayan_Engel_1..3`).
+   - **Etap B — Dar Slalom & Sürpriz Düşen Bloklar (`Z = 89 .. 103`):** 3 statik slalom duvarı + oyuncu yaklaşınca düşen 2 mor blok (`Dusen_Tuzak_1/2`).
+   - **Etap C — Çift Dönen Pervane & Süpürücü (`Z = 117, 125`):** Ters yönlü 2 pervane (`Donen_Pervane_Sol/Sag`) ve geniş süpürücü (`Donen_Supurucu`).
+   - **Etap D — Son Kıskaç Kapıları & Bitiş (`Z = 135, 142` → `152`):** 2 çift senkronize kıskaç kapısı (`Kiskac_1/2`) ardından yeşil bayraklı **`Bitis_Cizgisi`** (`(-10.00, 0.00, 152.00)`).
 
 ---
 
 ## 5. Kullanıcı Arayüzü (UI / HUD) ve Geri Bildirim
 
-Ek kurulum veya harici font bağımlılığı gerektirmeyen **IMGUI** tabanlı `Assets/scripts/Sistemler/GameHUD.cs` (1080p referans ölçekli):
+Ek kurulum gerektirmeyen, sade ve minimal **IMGUI** tabanlı `Assets/scripts/Sistemler/GameHUD.cs` (1080p referans ölçekli):
 
-- **Sol Üst Panel:** Canlı **Süre (`sn`)** ve **Çarpma** sayacı.
-- **Alt Orta Alan:**
-  - İlk `6 sn`: Hareket ve hedef yönergesi.
-  - Sandık menzilinde: Altın renkli **`[E] Sandığı Aç`** uyarısı.
-  - Sandık açılırken: **`Sandık açılıyor...`** başlığı ve dolum çubuğu.
+- **Oynanış Sırasında Sol Üst:** Yalnızca **saydam arka planlı** (kutusuz, hafif gölgeli beyaz) **`Süre: X.X sn`** göstergesi. Büyük bilgi/telemetri kutuları ve alt yönerge banner'ı varsayılan olarak gizlidir.
+- **Bağlamsal Uyarılar (Sadece Gerektiğinde):**
+  - Sandık menzilinde: Kompakt **`[E] Sandığı Aç`** etiketi.
+  - Sandık açılırken: **`Sandık açılıyor...`** ve ince dolum çubuğu.
 - **Oyun Sonu Ekranları:**
-  - Elenmede kırmızı **`ELENDİN!`**, elenme sebebi, süre/çarpma özeti ve tıklanabilir **`Tekrar Dene (R)`** butonu.
-  - Bitişte yeşil **`TEBRİKLER!`** ekranı ve yeniden başlatma bilgisi.
-- **Sağ Üst Telemetri Paneli (`F1`):** Canlı **FPS**, **Frustum / Occlusion** durumu, **Dekor katman mesafe culling**, **CullingGroup görünür nesne sayısı**, **Yakın / Orta / Uzak / Menzil dışı** bant dağılımı, **aktif dönen engel** sayısı, **LOD grup** sayısı ve **LOD Bias** değeri.
+  - Elenmede **`ELENDİN!`**, elenme sebebi, süre özeti ve **`Tekrar Dene (R)`** butonu.
+  - Bitişte **`TEBRİKLER!`**, süre/çarpma özeti ve **`Tekrar Oyna (R)`** butonu.
+- **İsteğe Bağlı Kompakt Panel (`F1`):** Sunum sırasında `F1` tuşuna basılırsa sağ üstte kompakt FPS / Culling / LOD / Toon özet paneli açılır (`O`, `L`, `B`, `T`, `R`, `Esc` kısayolları panel kapalıyken de aktiftir).
 
 ---
 
@@ -100,16 +106,16 @@ Ek kurulum veya harici font bağımlılığı gerektirmeyen **IMGUI** tabanlı `
 ### 6.1 4 Katmanlı Culling Mimarisi
 
 1. **Frustum Culling:** Kamera görüş konisi dışındaki nesneler varsayılan olarak çizilmez.
-2. **Static Occlusion Culling (Umbra):** Sahnedeki `41` statik nesne (duvarlar, zemin ve `14` `Building Apartment` arka plan binası) `Occluder Static` + `Occludee Static` işaretlenerek bake alındı (`smallestOccluder = 1`, `smallestHole = 0.25`, `backfaceThreshold = 100`). Duvar/bina arkasında kalan nesneler GPU'ya gönderilmez (`O` tuşu ile canlı aç/kapat).
+2. **Static Occlusion Culling (Umbra):** Sahnedeki `55` statik nesne (duvarlar, slalom blokları, zemin ve `22` `Building Apartment` arka plan binası) `Occluder Static` + `Occludee Static` işaretlenerek bake alındı (`smallestOccluder = 1`, `smallestHole = 0.25`, `backfaceThreshold = 100`). Duvar/bina arkasında kalan nesneler GPU'ya gönderilmez (`O` tuşu ile canlı aç/kapat).
 3. **Per-Layer Spherical Distance Culling (`Assets/scripts/Sistemler/CameraLayerCulling.cs`):** `Dekor` katmanındaki (Layer 6) çevre nesneleri kameradan **`120 m`** ötesinde küresel (`layerCullSpherical = true`) olarak kesilir.
 4. **CullingGroup API ile Görünürlük & CPU Culling (`Assets/scripts/Sistemler/VisibilityCullingManager.cs`):**
-   - Toplam **`115`** adet `BoundingSphere` (`112` LOD ağaç + `3` dönen engel) takip edilir.
+   - Toplam **`146`** adet `BoundingSphere` (`140` LOD ağaç + `6` dönen engel) takip edilir.
    - Mesafe bantları: **0–20 m (Yakın)**, **20–50 m (Orta)**, **50–100 m (Uzak)**, **100 m+ (Menzil dışı)**.
    - Kamerada görünmeyen dönen engellerin `spinner.enabled` değeri kapatılarak gereksiz `Update()` CPU maliyeti sıfırlanır (fail-safe korumalı).
 
-### 6.2 3 Seviyeli Prosedürel LOD Sistemi (`_Dekor_LOD` — `112` Ağaç)
+### 6.2 3 Seviyeli Prosedürel LOD Sistemi (`_Dekor_LOD` — `140` Ağaç)
 
-Parkur çevresindeki `112` ağaçta `LODFadeMode.CrossFade` (`animateCrossFading = true`) geçişli `LODGroup` ve `Assets/Generated/LOD/` altında 6 prosedürel mesh yer alır.
+Parkur çevresindeki `140` ağaçta `LODFadeMode.CrossFade` (`animateCrossFading = true`) geçişli `LODGroup` ve `Assets/Generated/LOD/` altında 6 prosedürel mesh yer alır.
 
 | LOD Seviyesi | Ekran Yüksekliği Eşiği | Mesh Yapısı (Taç + Gövde) | Ağaç Başına Üçgen | Tasarruf | Gölge |
 | --- | --- | --- | --- | --- | --- |

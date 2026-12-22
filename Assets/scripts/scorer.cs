@@ -11,8 +11,10 @@ public class scorer : MonoBehaviour
         GameObject go = other.gameObject;
         bool isSpinner = go.GetComponent<spinner>() != null;
         bool isProjectile = go.GetComponent<flyatplayer>() != null;
+        MovingObstacle moverObs = go.GetComponent<MovingObstacle>();
         bool isHazard = isSpinner
                         || isProjectile
+                        || moverObs != null
                         || go.GetComponent<obejecthit>() != null
                         || go.GetComponent<dropper>() != null;
         if (!isHazard) return;
@@ -31,6 +33,8 @@ public class scorer : MonoBehaviour
                 GameManager.Instance.Eliminate("Dönen engele çarptın!");
             else if (isProjectile)
                 GameManager.Instance.Eliminate("Tuzak! Sandığı açarken yukarıdan gelen toplar seni eledi!");
+            else if (moverObs != null && moverObs.IsLethal)
+                GameManager.Instance.Eliminate("Hareketli engele çarptın!");
         }
     }
 }
