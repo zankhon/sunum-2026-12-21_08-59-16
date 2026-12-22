@@ -83,8 +83,16 @@ public class GameManager : MonoBehaviour
                 }
                 rb.isKinematic = true;
             }
-            MeshRenderer mr = player.GetComponent<MeshRenderer>();
-            if (mr != null) mr.material.color = new Color(1f, 0.15f, 0.15f);
+            PlayerVisualController pvc = player.GetComponent<PlayerVisualController>();
+            if (pvc != null)
+            {
+                pvc.OnEliminated();
+            }
+            else
+            {
+                MeshRenderer mr = player.GetComponent<MeshRenderer>();
+                if (mr != null && mr.enabled) mr.material.color = new Color(1f, 0.15f, 0.15f);
+            }
         }
 
         Debug.Log("ELENDİN! " + EliminationReason + " (Süre: " + ElapsedTime.ToString("0.0") + " sn)");

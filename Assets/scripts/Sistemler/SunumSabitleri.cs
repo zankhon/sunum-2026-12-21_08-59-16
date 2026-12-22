@@ -5,4 +5,6 @@ public static class SunumSabitleri
     public const string SistemlerAdi = "_SunumSistemleri";
     public const string BitisAdi = "Bitis_Cizgisi";
     public const string SandikAdi = "Sandik_Tuzagi";
+    public const string BinalarKokAdi = "_ArkaPlan_Binalar";
+    public const string KarakterModelAdi = "KarakterModel";
 }

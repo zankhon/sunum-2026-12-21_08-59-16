@@ -1,6 +1,8 @@
 using System.Collections.Generic;
+using ToonShadersPro.URP;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.Rendering;
 
 [DisallowMultipleComponent]
 public class GameHUD : MonoBehaviour
@@ -24,6 +26,20 @@ public class GameHUD : MonoBehaviour
     float fps;
     float fpsTimer;
     int fpsFrames;
+    OutlineSettings outlineSettings;
+
+    void Start()
+    {
+        GameObject volGo = GameObject.Find("Global Volume");
+        if (volGo != null)
+        {
+            Volume vol = volGo.GetComponent<Volume>();
+            if (vol != null && vol.profile != null)
+            {
+                vol.profile.TryGet(out outlineSettings);
+            }
+        }
+    }
 
     void Update()
     {
@@ -43,6 +59,10 @@ public class GameHUD : MonoBehaviour
         {
             Camera cam = Camera.main;
             if (cam != null) cam.useOcclusionCulling = !cam.useOcclusionCulling;
+        }
+        if (kb.tKey.wasPressedThisFrame && outlineSettings != null)
+        {
+            outlineSettings.active = !outlineSettings.active;
         }
     }
 
@@ -175,11 +195,15 @@ public class GameHUD : MonoBehaviour
         {
             lines.Add("CullingGroup: pasif");
         }
-        lines.Add("--- LOD ---");
+        lines.Add("--- LOD / TOON ---");
         if (lod != null)
         {
             lines.Add("LOD grupları: " + lod.LodGroupCount + "   LOD Bias: " + QualitySettings.lodBias.ToString("0.0#"));
             lines.Add("L: LOD renkleri " + (lod.ColorMode ? "AÇIK" : "KAPALI") + "   B: Düşük bias " + (lod.LowBias ? "AÇIK" : "KAPALI"));
+        }
+        if (outlineSettings != null)
+        {
+            lines.Add("T: Toon çizgi " + (outlineSettings.active ? "AÇIK" : "KAPALI"));
         }
         lines.Add("E: Etkileşim   R: Yeniden başlat   Esc: Çıkış   F1: Gizle");
 

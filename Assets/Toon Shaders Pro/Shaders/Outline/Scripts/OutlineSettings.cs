@@ -8,10 +8,12 @@ namespace ToonShadersPro.URP
     [System.Serializable, VolumeComponentMenu("Toon Shaders Pro/Outlines")]
     public sealed class OutlineSettings : VolumeComponent, IPostProcessComponent
     {
+#if !UNITY_6000_3_OR_NEWER
         public OutlineSettings()
         {
             displayName = "Outlines";
         }
+#endif
 
         [Tooltip("Choose where to insert this pass in URP's render loop.\n" +
             "\nURP's internal post processing includes effects like bloom and color-correction, which may impact the appearance of the outlines.\n" +

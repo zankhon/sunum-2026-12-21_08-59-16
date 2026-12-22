@@ -1,25 +1,77 @@
 using System.Collections.Generic;
 using System.IO;
+using ToonShadersPro.URP;
 using UnityEditor;
+using UnityEditor.Animations;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.Rendering.Universal;
 using UnityEngine.SceneManagement;
 
 public static class SunumKurulum
 {
     const string ScenePath = "Assets/Scenes/SampleScene.unity";
+    const string GeneratedFolder = "Assets/Generated";
     const string MeshFolder = "Assets/Generated/LOD";
+    const string PlayerAnimatorPath = "Assets/Generated/PlayerAnimator.controller";
+
+    // Project materials
     const string GuidYesil = "5421b5ab3c6ccb64384778b97e0bae1f";
     const string GuidKahverengi = "2db720f3e808bc243ba988b579a2f624";
     const string GuidBeyaz = "6b124161caf92364e99a6ceda6e6d416";
     const string GuidKirmizi = "9b7bf68c0ff5e544ba00fe46d6d4f43e";
     const string GuidSari = "08f011e7e30a3fc48a691f7d800519ac";
     const string GuidSiyah = "43a0f55b9d386a047bd3f313a45697af";
+
+    // Toon Shaders Pro
+    const string GuidToonShader = "1035ba4200ea08f41befac01b4c9d952";
+
+    // Blink FREE Low Poly Human
+    const string GuidHumanPrefab = "60770bdb4dc667c45bea53db0339dc05";
+    const string GuidAnimIdle = "c346a9e2503cda64ba4698db6aa5e707";
+    const string GuidAnimRun = "081930da5e255e348940373200bbeaca";
+    const string GuidAnimDeath = "6d63f48bf2bc2e64a9295d5b1a4b44bf";
+    const string GuidMatArmor = "22e7fb49e2b49e0418ef97b61b1c8db5";
+    const string GuidTexArmor = "b2377c5920b3a8b4f9e683b0edbfa8f0";
+    const string GuidMatBody = "95fcf9331ca635c459a201f2c56f44dc";
+    const string GuidMatEyes = "64b04a6e3187c8247b209aac6c56b9fe";
+    const string GuidMatHair = "0ec77e506658168428e174ef6ddb4abe";
+    const string GuidMatUnderwear = "fbac7c1722f262145b9ed0c0e940864d";
+
+    // Building Apartment
+    const string GuidBuilding10Prefab = "cad78765caccb034584e2d71888df418";
+    const string GuidBuilding13Prefab = "010ab566711b9084fad5f5ed2c31d831";
+    const string GuidMatBuilding10 = "b267a8af220d84d418ede3ddfa5cbe43";
+    const string GuidTexBuilding10 = "b7d49d772e34f5e4b8046646dd824b85";
+    const string GuidMatBuilding14 = "fcf8b8e51f3410a4cacc5b20f8e4798c";
+    const string GuidTexBuilding13 = "7c557e27f3d74a046a6c12b45c8b2be1";
+
     const float TrunkHeight = 2.2f;
     const float CanopyRadius = 1.6f;
     const int MaxTrees = 120;
     const float TreeSpacing = 15f;
+
+    static readonly HashSet<string> PlaceholderBackdropCubes = new HashSet<string>
+    {
+        "Cube (4)", "Cube (5)", "Cube (7)", "Cube (8)", "Cube (9)", "Cube (10)"
+    };
+
+    struct BuildingPlacement
+    {
+        public Vector3 Pos;
+        public float RotY;
+        public float Scale;
+        public bool Use13;
+
+        public BuildingPlacement(float x, float y, float z, float rotY, float scale, bool use13)
+        {
+            Pos = new Vector3(x, y, z);
+            RotY = rotY;
+            Scale = scale;
+            Use13 = use13;
+        }
+    }
 
     [MenuItem("Tools/Sunum/Hepsini Kur (Oyun + LOD + Culling)")]
     static void HepsiniKurMenu()
@@ -52,14 +104,21 @@ public static class SunumKurulum
     {
         int dekorLayer = EnsureLayer(SunumSabitleri.DekorLayerAdi);
 
+        int upgradedMats = UpgradeAllMaterialsToToon();
+        ConfigureToonOutlines(scene, dekorLayer);
+
         foreach (GameObject r in scene.GetRootGameObjects())
         {
             if (r.name == SunumSabitleri.DekorKokAdi
                 || r.name == SunumSabitleri.BitisAdi
                 || r.name == SunumSabitleri.SistemlerAdi
-                || r.name == SunumSabitleri.SandikAdi)
+                || r.name == SunumSabitleri.SandikAdi
+                || r.name == SunumSabitleri.BinalarKokAdi)
+            {
                 Object.DestroyImmediate(r);
+            }
         }
+
         GameObject[] roots = scene.GetRootGameObjects();
 
         GameObject ground = null;
@@ -67,6 +126,9 @@ public static class SunumKurulum
         Camera mainCam = null;
         triggerproje trapTrigger = null;
         var allRenderers = new List<Renderer>();
+        var projectiles = new List<flyatplayer>();
+        int hiddenPlaceholders = 0;
+
         foreach (GameObject root in roots)
         {
             foreach (Transform t in root.GetComponentsInChildren<Transform>(true))
@@ -75,13 +137,35 @@ public static class SunumKurulum
                 if (player == null && t.CompareTag("Player")) player = t.gameObject;
                 if (mainCam == null && t.CompareTag("MainCamera")) mainCam = t.GetComponent<Camera>();
                 if (trapTrigger == null) trapTrigger = t.GetComponent<triggerproje>();
+
+                if (PlaceholderBackdropCubes.Contains(t.name))
+                {
+                    MeshRenderer mr = t.GetComponent<MeshRenderer>();
+                    if (mr != null) mr.enabled = false;
+                    Collider col = t.GetComponent<Collider>();
+                    if (col != null) col.enabled = false;
+                    GameObjectUtility.SetStaticEditorFlags(t.gameObject, 0);
+                    hiddenPlaceholders++;
+                }
             }
             allRenderers.AddRange(root.GetComponentsInChildren<Renderer>(true));
+            projectiles.AddRange(root.GetComponentsInChildren<flyatplayer>(true));
         }
+
         if (ground == null || player == null || mainCam == null)
             throw new System.Exception("[Sunum] ground / Player / Main Camera bulunamadı.");
         Renderer groundRenderer = ground.GetComponent<Renderer>();
         if (groundRenderer == null) throw new System.Exception("[Sunum] ground üzerinde Renderer yok.");
+
+        Material redToon = LoadMaterial(GuidKirmizi);
+        foreach (flyatplayer proj in projectiles)
+        {
+            Renderer pr = proj.GetComponent<Renderer>();
+            if (pr != null) pr.sharedMaterial = redToon;
+        }
+
+        RuntimeAnimatorController playerCtrl = BuildOrUpdatePlayerAnimator();
+        SetupPlayerCharacter(player, playerCtrl);
 
         Bounds groundBounds = groundRenderer.bounds;
         Vector3 start = player.transform.position;
@@ -91,6 +175,7 @@ public static class SunumKurulum
 
         foreach (Renderer r in allRenderers)
         {
+            if (r == null || !r.enabled) continue;
             GameObject go = r.gameObject;
             if (go != ground && go.activeInHierarchy) course.Encapsulate(r.bounds);
             if (go.GetComponent<obejecthit>() != null) hazards.Add(r);
@@ -112,7 +197,8 @@ public static class SunumKurulum
             : new Vector3(2.27f, groundBounds.max.y, 0.85f);
         CreateChest(chestPos, trapTrigger);
 
-        int treeCount = CreateDecor(groundBounds, course, finishPos, start, chestPos, dekorLayer);
+        int buildingCount = CreateBackgroundBuildings(groundBounds.max.y, out List<Bounds> buildingBounds, ref staticCount);
+        int treeCount = CreateDecor(groundBounds, course, finishPos, start, chestPos, buildingBounds, dekorLayer);
 
         GameObject systems = new GameObject(SunumSabitleri.SistemlerAdi);
         systems.AddComponent<GameManager>();
@@ -124,13 +210,366 @@ public static class SunumKurulum
         if (mainCam.GetComponent<CameraLayerCulling>() == null) mainCam.gameObject.AddComponent<CameraLayerCulling>();
 
         EditorSceneManager.MarkSceneDirty(scene);
-        Debug.Log("[Sunum] Kurulum tamam. Statik nesne: " + staticCount + ", LOD ağaç: " + treeCount + ", Bitiş konumu: " + finishPos + ", Sandık konumu: " + chestPos);
+        Debug.Log("[Sunum] Kurulum tamam. Toon materyal: " + upgradedMats
+                  + ", Gizlenen küp: " + hiddenPlaceholders
+                  + ", Bina: " + buildingCount
+                  + ", Statik nesne: " + staticCount
+                  + ", LOD ağaç: " + treeCount
+                  + ", Bitiş: " + finishPos
+                  + ", Sandık: " + chestPos);
+    }
+
+    static int UpgradeAllMaterialsToToon()
+    {
+        string toonPath = AssetDatabase.GUIDToAssetPath(GuidToonShader);
+        Shader toon = string.IsNullOrEmpty(toonPath) ? null : AssetDatabase.LoadAssetAtPath<Shader>(toonPath);
+        if (toon == null) throw new System.Exception("[Sunum] Toon shader bulunamadı: " + GuidToonShader);
+
+        int count = 0;
+        // Blink FREE Low Poly Human materials
+        ApplyToonStyle(LoadMaterial(GuidMatArmor), toon, Color.white, LoadTexture(GuidTexArmor), true); count++;
+        ApplyToonStyle(LoadMaterial(GuidMatBody), toon, new Color(0.76f, 0.56f, 0.44f, 1f), null, false); count++;
+        ApplyToonStyle(LoadMaterial(GuidMatEyes), toon, new Color(0.08f, 0.09f, 0.12f, 1f), null, true); count++;
+        ApplyToonStyle(LoadMaterial(GuidMatHair), toon, new Color(0.22f, 0.17f, 0.28f, 1f), null, false); count++;
+        ApplyToonStyle(LoadMaterial(GuidMatUnderwear), toon, new Color(0.52f, 0.37f, 0.24f, 1f), null, false); count++;
+
+        // Building Apartment materials
+        ApplyToonStyle(LoadMaterial(GuidMatBuilding10), toon, Color.white, LoadTexture(GuidTexBuilding10), false); count++;
+        ApplyToonStyle(LoadMaterial(GuidMatBuilding14), toon, Color.white, LoadTexture(GuidTexBuilding13), false); count++;
+
+        // Project materials
+        string[] matGuids = AssetDatabase.FindAssets("t:Material", new[] { "Assets/materyaller" });
+        foreach (string g in matGuids)
+        {
+            Material mat = AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(g));
+            if (mat == null) continue;
+            Color c = mat.HasProperty("_BaseColor") ? mat.GetColor("_BaseColor") : Color.white;
+            bool isGold = mat.name == "sarı";
+            ApplyToonStyle(mat, toon, c, null, isGold);
+            count++;
+        }
+
+        return count;
+    }
+
+    static void ApplyToonStyle(Material mat, Shader toon, Color baseColor, Texture baseMap, bool glossy)
+    {
+        mat.shader = toon;
+        mat.SetTexture("_BaseMap", baseMap);
+        mat.SetColor("_BaseColor", baseColor);
+        mat.SetFloat("_Surface", 0f);
+        mat.SetFloat("_Cull", 2f);
+        mat.SetFloat("_AlphaClip", 0f);
+        mat.SetFloat("_ReceiveShadows", 1f);
+        mat.EnableKeyword("_RECEIVE_SHADOWS_ON");
+        mat.SetFloat("_UseSecondThreshold", 1f);
+        mat.EnableKeyword("_USE_SECOND_THRESHOLD");
+        mat.SetVector("_DiffuseThresholds", new Vector4(-0.21f, -0.20f, 0.45f, 0.48f));
+        mat.SetVector("_ShadowThresholds", new Vector4(0.10f, 0.13f, 0f, 0f));
+        mat.SetColor("_LightTint", Color.white);
+        mat.SetColor("_MiddleTint", new Color(0.76f, 0.78f, 0.85f, 1f));
+        mat.SetColor("_ShadowTint", new Color(0.42f, 0.45f, 0.56f, 1f));
+        mat.SetFloat("_GIStrength", 1f);
+        mat.SetFloat("_Smoothness", glossy ? 0.5f : 0.05f);
+        mat.SetFloat("_Metallic", 0f);
+        mat.SetColor("_SpecularColor", glossy ? new Color(0.9f, 0.9f, 0.9f, 1f) : Color.black);
+        mat.SetVector("_SpecularThresholds", new Vector4(0.01f, 0.03f, 0f, 0f));
+        mat.SetColor("_RimColor", new Color(1f, 1f, 1f, 1f));
+        mat.SetVector("_RimThresholds", new Vector4(0.72f, 0.76f, 0f, 0f));
+        mat.SetFloat("_RimExtension", 0.25f);
+        EditorUtility.SetDirty(mat);
+    }
+
+    static void ConfigureToonOutlines(Scene scene, int dekorLayer)
+    {
+        EnsureOutlineFeatureOnRenderer("Assets/Settings/PC_Renderer.asset");
+        EnsureOutlineFeatureOnRenderer("Assets/Settings/Mobile_Renderer.asset");
+
+        Volume globalVol = null;
+        foreach (GameObject root in scene.GetRootGameObjects())
+        {
+            foreach (Volume v in root.GetComponentsInChildren<Volume>(true))
+            {
+                if (v.name == "Global Volume" || v.isGlobal)
+                {
+                    globalVol = v;
+                    break;
+                }
+            }
+            if (globalVol != null) break;
+        }
+        if (globalVol == null || globalVol.sharedProfile == null)
+        {
+            Debug.LogWarning("[Sunum] Global Volume veya profile bulunamadı; outline override atlandı.");
+            return;
+        }
+
+        VolumeProfile profile = globalVol.sharedProfile;
+        if (!profile.TryGet(out OutlineSettings outline))
+        {
+            outline = profile.Add<OutlineSettings>(true);
+            if (!AssetDatabase.Contains(outline))
+            {
+                AssetDatabase.AddObjectToAsset(outline, profile);
+            }
+        }
+
+        outline.active = true;
+        outline.renderPassEvent.Override(PostProcessRenderPassEvent.BeforeURPPostProcessing);
+        outline.outlineType.Override(OutlineType.HighQualityObjectMaskOutlines);
+        outline.outlineColor.Override(new Color(0.08f, 0.08f, 0.12f, 1f));
+        outline.objectMask.Override((1 << 0) | (1 << dekorLayer));
+        outline.lightModes.Override(new List<LightModeType>
+        {
+            LightModeType.UniversalForwardOnly,
+            LightModeType.UniversalForward
+        });
+        outline.maskedOutlineThickness.Override(2);
+        outline.maskedOutlineSmoothing.Override(1.8f);
+        outline.outlineDrawSides.Override(DrawSides.Outside);
+        outline.outlineFadeStart.Override(70f);
+        outline.outlineFadeEnd.Override(115f);
+        EditorUtility.SetDirty(outline);
+        EditorUtility.SetDirty(profile);
+    }
+
+    static void EnsureOutlineFeatureOnRenderer(string rendererPath)
+    {
+        ScriptableRendererData rendererData = AssetDatabase.LoadAssetAtPath<ScriptableRendererData>(rendererPath);
+        if (rendererData == null) return;
+
+        foreach (ScriptableRendererFeature existing in rendererData.rendererFeatures)
+        {
+            if (existing is OutlineFeature)
+            {
+                existing.SetActive(true);
+                EditorUtility.SetDirty(existing);
+                EditorUtility.SetDirty(rendererData);
+                return;
+            }
+        }
+
+        OutlineFeature feature = ScriptableObject.CreateInstance<OutlineFeature>();
+        feature.name = "Outlines";
+        feature.SetActive(true);
+        AssetDatabase.AddObjectToAsset(feature, rendererData);
+        AssetDatabase.TryGetGUIDAndLocalFileIdentifier(feature, out string _, out long localId);
+
+        SerializedObject so = new SerializedObject(rendererData);
+        SerializedProperty featuresProp = so.FindProperty("m_RendererFeatures");
+        SerializedProperty mapProp = so.FindProperty("m_RendererFeatureMap");
+        int idx = featuresProp.arraySize;
+        featuresProp.InsertArrayElementAtIndex(idx);
+        featuresProp.GetArrayElementAtIndex(idx).objectReferenceValue = feature;
+        mapProp.InsertArrayElementAtIndex(idx);
+        mapProp.GetArrayElementAtIndex(idx).longValue = localId;
+        so.ApplyModifiedPropertiesWithoutUndo();
+        EditorUtility.SetDirty(rendererData);
+    }
+
+    static RuntimeAnimatorController BuildOrUpdatePlayerAnimator()
+    {
+        EnsureFolder(GeneratedFolder);
+        AnimationClip idleClip = LoadClip(GuidAnimIdle, "Idle");
+        AnimationClip runClip = LoadClip(GuidAnimRun, "RunForward");
+        AnimationClip deathClip = LoadClip(GuidAnimDeath, "Death");
+
+        if (idleClip == null || runClip == null || deathClip == null)
+            throw new System.Exception("[Sunum] Blink animasyon klipleri (Idle/RunForward/Death) yüklenemedi.");
+
+        if (AssetDatabase.LoadAssetAtPath<AnimatorController>(PlayerAnimatorPath) != null)
+        {
+            AssetDatabase.DeleteAsset(PlayerAnimatorPath);
+        }
+
+        AnimatorController ctrl = AnimatorController.CreateAnimatorControllerAtPath(PlayerAnimatorPath);
+        ctrl.AddParameter("Speed", AnimatorControllerParameterType.Float);
+        ctrl.AddParameter("IsDead", AnimatorControllerParameterType.Bool);
+
+        AnimatorStateMachine sm = ctrl.layers[0].stateMachine;
+        AnimatorState idleState = sm.AddState("Idle");
+        idleState.motion = idleClip;
+        sm.defaultState = idleState;
+
+        AnimatorState runState = sm.AddState("Run");
+        runState.motion = runClip;
+
+        AnimatorState deathState = sm.AddState("Death");
+        deathState.motion = deathClip;
+
+        AnimatorStateTransition toRun = idleState.AddTransition(runState);
+        toRun.hasExitTime = false;
+        toRun.duration = 0.12f;
+        toRun.AddCondition(AnimatorConditionMode.Greater, 0.1f, "Speed");
+
+        AnimatorStateTransition toIdle = runState.AddTransition(idleState);
+        toIdle.hasExitTime = false;
+        toIdle.duration = 0.12f;
+        toIdle.AddCondition(AnimatorConditionMode.Less, 0.1f, "Speed");
+
+        AnimatorStateTransition toDeath = sm.AddAnyStateTransition(deathState);
+        toDeath.hasExitTime = false;
+        toDeath.canTransitionToSelf = false;
+        toDeath.duration = 0.1f;
+        toDeath.AddCondition(AnimatorConditionMode.If, 0f, "IsDead");
+
+        AnimatorStateTransition revive = deathState.AddTransition(idleState);
+        revive.hasExitTime = false;
+        revive.duration = 0.05f;
+        revive.AddCondition(AnimatorConditionMode.IfNot, 0f, "IsDead");
+
+        EditorUtility.SetDirty(ctrl);
+        return ctrl;
+    }
+
+    static AnimationClip LoadClip(string fbxGuid, string clipName)
+    {
+        string path = AssetDatabase.GUIDToAssetPath(fbxGuid);
+        if (string.IsNullOrEmpty(path)) return null;
+        Object[] assets = AssetDatabase.LoadAllAssetsAtPath(path);
+        AnimationClip fallback = null;
+        foreach (Object obj in assets)
+        {
+            if (obj is AnimationClip clip)
+            {
+                if (clip.name == clipName) return clip;
+                if (fallback == null && !clip.name.StartsWith("__preview__") && clip.name != "tpose")
+                    fallback = clip;
+            }
+        }
+        return fallback;
+    }
+
+    static void SetupPlayerCharacter(GameObject player, RuntimeAnimatorController ctrl)
+    {
+        Transform oldModel = player.transform.Find(SunumSabitleri.KarakterModelAdi);
+        if (oldModel != null) Object.DestroyImmediate(oldModel.gameObject);
+
+        MeshRenderer rootMr = player.GetComponent<MeshRenderer>();
+        if (rootMr != null) rootMr.enabled = false;
+
+        BoxCollider box = player.GetComponent<BoxCollider>();
+        if (box != null)
+        {
+            box.center = new Vector3(0f, 0.45f, 0f);
+            box.size = new Vector3(0.8f, 1.7f, 0.8f);
+        }
+
+        string prefabPath = AssetDatabase.GUIDToAssetPath(GuidHumanPrefab);
+        GameObject humanPrefab = string.IsNullOrEmpty(prefabPath) ? null : AssetDatabase.LoadAssetAtPath<GameObject>(prefabPath);
+        if (humanPrefab == null) throw new System.Exception("[Sunum] HumanMale_Character_FREE prefab bulunamadı.");
+
+        GameObject model = (GameObject)PrefabUtility.InstantiatePrefab(humanPrefab, player.transform);
+        model.name = SunumSabitleri.KarakterModelAdi;
+        model.transform.localPosition = new Vector3(0f, -0.46f, 0f);
+        model.transform.localRotation = Quaternion.identity;
+        model.transform.localScale = Vector3.one;
+
+        var enableParts = new HashSet<string> { "Starter_Chest", "Starter_Pants", "Starter_Boots" };
+        var disableParts = new HashSet<string>
+        {
+            "Chest", "Legs", "Feet", "Underwear",
+            "PlateSet1_Helmet", "PlateSet1_Chest", "PlateSet1_Shoulders",
+            "PlateSet1_Gloves", "PlateSet1_Pants", "PlateSet1_Boots"
+        };
+
+        foreach (Transform t in model.GetComponentsInChildren<Transform>(true))
+        {
+            if (enableParts.Contains(t.name)) t.gameObject.SetActive(true);
+            else if (disableParts.Contains(t.name)) t.gameObject.SetActive(false);
+        }
+
+        Animator anim = model.GetComponent<Animator>();
+        if (anim == null) anim = model.AddComponent<Animator>();
+        anim.runtimeAnimatorController = ctrl;
+        anim.applyRootMotion = false;
+        anim.cullingMode = AnimatorCullingMode.AlwaysAnimate;
+
+        PlayerVisualController pvc = player.GetComponent<PlayerVisualController>();
+        if (pvc == null) pvc = player.AddComponent<PlayerVisualController>();
+        pvc.Configure(model.transform, anim);
+    }
+
+    static int CreateBackgroundBuildings(float groundY, out List<Bounds> buildingBounds, ref int staticCount)
+    {
+        buildingBounds = new List<Bounds>();
+
+        GameObject apt10 = AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(GuidBuilding10Prefab));
+        GameObject apt13 = AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(GuidBuilding13Prefab));
+        if (apt10 == null || apt13 == null)
+            throw new System.Exception("[Sunum] Building Apartment prefabları bulunamadı.");
+
+        BuildingPlacement[] placements =
+        {
+            // South behind wall 3 (Z = -19.28)
+            new BuildingPlacement(-14.0f, groundY, -28.5f,   0f, 1.45f, false),
+            new BuildingPlacement(  1.0f, groundY, -28.5f, 180f, 1.50f, true),
+            new BuildingPlacement( 15.0f, groundY, -28.5f,   0f, 1.40f, false),
+
+            // West behind wall 4 (3) (X = -17.91)
+            new BuildingPlacement(-27.5f, groundY, -12.0f,  90f, 1.45f, true),
+            new BuildingPlacement(-27.5f, groundY,   4.0f,  90f, 1.40f, false),
+            new BuildingPlacement(-27.5f, groundY,  22.0f, 270f, 1.50f, true),
+            new BuildingPlacement(-27.5f, groundY,  38.0f,  90f, 1.40f, false),
+            new BuildingPlacement(-27.5f, groundY,  54.0f,  90f, 1.45f, true),
+
+            // East of north spinner corridor (wall 4 at X = -2.11)
+            new BuildingPlacement(  8.5f, groundY,  28.0f, 270f, 1.45f, false),
+            new BuildingPlacement(  8.5f, groundY,  43.0f, 270f, 1.50f, true),
+            new BuildingPlacement(  8.5f, groundY,  57.0f, 270f, 1.40f, false),
+
+            // Behind east start walls (X = 45.2, Z <= 12.0)
+            new BuildingPlacement( 54.5f, groundY,  -4.0f, 270f, 1.45f, false),
+            new BuildingPlacement( 54.5f, groundY,  10.0f, 270f, 1.50f, true),
+            new BuildingPlacement( 34.0f, groundY,  22.0f, 180f, 1.40f, false)
+        };
+
+        GameObject root = new GameObject(SunumSabitleri.BinalarKokAdi);
+        int count = 0;
+
+        foreach (BuildingPlacement pl in placements)
+        {
+            GameObject prefab = pl.Use13 ? apt13 : apt10;
+            GameObject b = (GameObject)PrefabUtility.InstantiatePrefab(prefab, root.transform);
+            PrefabUtility.UnpackPrefabInstance(b, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            b.name = (pl.Use13 ? "Bina_Tip13_" : "Bina_Tip10_") + count.ToString("00");
+            b.transform.position = pl.Pos;
+            b.transform.rotation = Quaternion.Euler(0f, pl.RotY, 0f);
+            b.transform.localScale = Vector3.one * pl.Scale;
+
+            Animator anim = b.GetComponent<Animator>();
+            if (anim != null) Object.DestroyImmediate(anim);
+
+            bool hasBounds = false;
+            Bounds combined = new Bounds(pl.Pos, Vector3.zero);
+            foreach (Renderer r in b.GetComponentsInChildren<Renderer>(true))
+            {
+                StaticEditorFlags flags = GameObjectUtility.GetStaticEditorFlags(r.gameObject);
+                flags |= StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic;
+                GameObjectUtility.SetStaticEditorFlags(r.gameObject, flags);
+                staticCount++;
+
+                if (!hasBounds) { combined = r.bounds; hasBounds = true; }
+                else combined.Encapsulate(r.bounds);
+            }
+
+            if (hasBounds)
+            {
+                combined.Expand(new Vector3(4f, 20f, 4f));
+                buildingBounds.Add(combined);
+            }
+            count++;
+        }
+
+        return count;
     }
 
     static bool IsStaticEnvironment(GameObject go, GameObject player)
     {
-        if (go.GetComponent<MeshRenderer>() == null) return false;
+        MeshRenderer mr = go.GetComponent<MeshRenderer>();
+        if (mr == null || !mr.enabled) return false;
         if (go.transform.IsChildOf(player.transform)) return false;
+        if (PlaceholderBackdropCubes.Contains(go.name)) return false;
         if (go.GetComponentInParent<Rigidbody>(true) != null) return false;
         if (go.GetComponentInParent<spinner>(true) != null) return false;
         if (go.GetComponentInParent<dropper>(true) != null) return false;
@@ -251,7 +690,7 @@ public static class SunumKurulum
         CreatePrimitivePartObj(parent, type, name, localPos, localScale, mat);
     }
 
-    static int CreateDecor(Bounds ground, Bounds course, Vector3 finish, Vector3 start, Vector3 chest, int layer)
+    static int CreateDecor(Bounds ground, Bounds course, Vector3 finish, Vector3 start, Vector3 chest, List<Bounds> buildingBounds, int layer)
     {
         Mesh[] canopy =
         {
@@ -285,6 +724,17 @@ public static class SunumKurulum
                 Vector3 p = new Vector3(x + jx, ground.max.y, z + jz);
                 if (course.Contains(new Vector3(p.x, course.center.y, p.z))) continue;
                 if (FlatDistance(p, finish) < 8f || FlatDistance(p, start) < 8f || FlatDistance(p, chest) < 8f) continue;
+
+                bool hitsBuilding = false;
+                foreach (Bounds b in buildingBounds)
+                {
+                    if (b.Contains(new Vector3(p.x, b.center.y, p.z)))
+                    {
+                        hitsBuilding = true;
+                        break;
+                    }
+                }
+                if (hitsBuilding) continue;
 
                 CreateTree(root.transform, "Agac_" + count.ToString("000"), p, scale, yaw, canopy, trunk, leaf, bark, layer);
                 count++;
@@ -342,6 +792,14 @@ public static class SunumKurulum
         Material m = string.IsNullOrEmpty(path) ? null : AssetDatabase.LoadAssetAtPath<Material>(path);
         if (m == null) throw new System.Exception("[Sunum] Materyal bulunamadı: " + guid);
         return m;
+    }
+
+    static Texture LoadTexture(string guid)
+    {
+        string path = AssetDatabase.GUIDToAssetPath(guid);
+        Texture t = string.IsNullOrEmpty(path) ? null : AssetDatabase.LoadAssetAtPath<Texture>(path);
+        if (t == null) throw new System.Exception("[Sunum] Texture bulunamadı: " + guid);
+        return t;
     }
 
     static Mesh GetOrCreateMesh(string name, System.Func<Mesh> build)

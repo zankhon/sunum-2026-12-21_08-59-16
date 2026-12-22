@@ -6,6 +6,9 @@ public class mover : MonoBehaviour
     [SerializeField] float moveSpeed = 10f;
     Rigidbody rb;
 
+    public Vector2 CurrentInput { get; private set; }
+    public float MoveSpeed => moveSpeed;
+
     void Start()
     {
         rb = GetComponent<Rigidbody>();
@@ -15,9 +18,14 @@ public class mover : MonoBehaviour
 
     void FixedUpdate()
     {
-        if (rb == null || rb.isKinematic) return;
+        if (rb == null || rb.isKinematic)
+        {
+            CurrentInput = Vector2.zero;
+            return;
+        }
         bool locked = GameManager.Instance != null && GameManager.Instance.IsMovementLocked;
         Vector2 input = locked ? Vector2.zero : ReadMoveInput();
+        CurrentInput = input;
         rb.linearVelocity = new Vector3(input.x * moveSpeed, rb.linearVelocity.y, input.y * moveSpeed);
     }
 

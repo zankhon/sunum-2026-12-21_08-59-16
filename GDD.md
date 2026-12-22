@@ -16,7 +16,7 @@
 | **Paketler** | Unity Input System (`1.20.1`), Cinemachine (`6.6.0`), uGUI (`2.6.0`) |
 | **Platform** | PC (Windows Standalone / Unity Editor) |
 | **Kontroller** | Klavye: `WASD` / Ok Tuşları (Hareket), `E` / `F` / `Enter` (Etkileşim), `R` (Yeniden Başlat), `Esc` (Çıkış) • Gamepad: Sol Analog (Hareket), South/West (Etkileşim) |
-| **Sunum / Debug Tuşları** | `F1` (Performans Paneli), `O` (Occlusion Culling Toggle), `L` (LOD Renk Modu), `B` (Düşük LOD Bias Toggle) |
+| **Sunum / Debug Tuşları** | `F1` (Performans Paneli), `O` (Occlusion Culling Toggle), `L` (LOD Renk Modu), `B` (Düşük LOD Bias Toggle), `T` (Toon Dış Çizgi Toggle) |
 
 ### Yüksek Konsept (High Concept)
 Oyuncunun dar koridorlar, zamanlı düşen bloklar, ölümcül dönen bariyerler/değirmen kanatları ve merak duygusunu cezalandıran etkileşimli bir tuzak sandığıyla dolu parkurda en az çarpmayla ve elenmeden yeşil bitiş alanına ulaşmaya çalıştığı; arka planda **4 katmanlı Culling** ve **3 seviyeli prosedürel LOD** mimarisiyle optimize edilmiş 3D aksiyon-parkur oyunu.
@@ -48,11 +48,12 @@ flowchart LR
 
 ## 3. Oyun Mekanikleri ve Tehlike Tasarımı
 
-### 3.1 Oyuncu Hareketi ve Fizik (`mover.cs`)
+### 3.1 Oyuncu Karakteri, Hareket ve Fizik (`mover.cs`, `PlayerVisualController.cs`)
+- **Görsel & Animasyon:** `Blink — FREE Low Poly Human` (`HumanMale_Character_FREE`, `Starter_Chest` / `Starter_Pants` / `Starter_Boots` kıyafetli) kök küpün yerini alır. `Assets/Generated/PlayerAnimator.controller` üzerinden `Idle`, `RunForward` ve `Death` humanoid animasyonları çalışır.
 - `Rigidbody.linearVelocity` tabanlı, `FixedUpdate` içinde çalışan fiziksel hareket (`moveSpeed = 10`).
 - `rb.sleepThreshold = 0f` ayarı ile oyuncu hareketsiz dursa bile dönen engellerin çarpışma tespiti kaçırılmaz.
 - Etkileşim, bitiş veya elenme durumlarında `GameManager.Instance.IsMovementLocked` hareketi kilitler.
-- Elenme anında oyuncu hızları sıfırlanarak `isKinematic = true` moduna alınır (PhysX uyarısı üretmeden dondurulur) ve oyuncu materyali **kırmızıya** döner.
+- Elenme anında oyuncu hızları sıfırlanarak `isKinematic = true` moduna alınır (PhysX uyarısı üretmeden dondurulur), `Death` animasyonu tetiklenir ve `MaterialPropertyBlock` ile kırmızı vurulma tonu uygulanır.
 
 ### 3.2 Kamera Sistemi
 - `CinemachineCamera` + `CinemachineFollow` (`FollowOffset: (0, 7, -10)`, `PositionDamping: (0.2, 0.2, 0.2)`) + `CinemachineHardLookAt`.
@@ -99,16 +100,16 @@ Ek kurulum veya harici font bağımlılığı gerektirmeyen **IMGUI** tabanlı `
 ### 6.1 4 Katmanlı Culling Mimarisi
 
 1. **Frustum Culling:** Kamera görüş konisi dışındaki nesneler varsayılan olarak çizilmez.
-2. **Static Occlusion Culling (Umbra):** Sahnedeki `33` statik duvar ve zemin `Occluder Static` + `Occludee Static` işaretlenerek bake alındı (`smallestOccluder = 1`, `smallestHole = 0.25`, `backfaceThreshold = 100`). Duvar arkasında kalan nesneler GPU'ya gönderilmez (`O` tuşu ile canlı aç/kapat).
+2. **Static Occlusion Culling (Umbra):** Sahnedeki `41` statik nesne (duvarlar, zemin ve `14` `Building Apartment` arka plan binası) `Occluder Static` + `Occludee Static` işaretlenerek bake alındı (`smallestOccluder = 1`, `smallestHole = 0.25`, `backfaceThreshold = 100`). Duvar/bina arkasında kalan nesneler GPU'ya gönderilmez (`O` tuşu ile canlı aç/kapat).
 3. **Per-Layer Spherical Distance Culling (`Assets/scripts/Sistemler/CameraLayerCulling.cs`):** `Dekor` katmanındaki (Layer 6) çevre nesneleri kameradan **`120 m`** ötesinde küresel (`layerCullSpherical = true`) olarak kesilir.
 4. **CullingGroup API ile Görünürlük & CPU Culling (`Assets/scripts/Sistemler/VisibilityCullingManager.cs`):**
-   - Toplam **`105`** adet `BoundingSphere` (`102` LOD ağaç + `3` dönen engel) takip edilir.
+   - Toplam **`115`** adet `BoundingSphere` (`112` LOD ağaç + `3` dönen engel) takip edilir.
    - Mesafe bantları: **0–20 m (Yakın)**, **20–50 m (Orta)**, **50–100 m (Uzak)**, **100 m+ (Menzil dışı)**.
    - Kamerada görünmeyen dönen engellerin `spinner.enabled` değeri kapatılarak gereksiz `Update()` CPU maliyeti sıfırlanır (fail-safe korumalı).
 
-### 6.2 3 Seviyeli Prosedürel LOD Sistemi (`_Dekor_LOD` — `102` Ağaç)
+### 6.2 3 Seviyeli Prosedürel LOD Sistemi (`_Dekor_LOD` — `112` Ağaç)
 
-Parkur çevresindeki `102` ağaçta `LODFadeMode.CrossFade` (`animateCrossFading = true`) geçişli `LODGroup` ve `Assets/Generated/LOD/` altında 6 prosedürel mesh yer alır.
+Parkur çevresindeki `112` ağaçta `LODFadeMode.CrossFade` (`animateCrossFading = true`) geçişli `LODGroup` ve `Assets/Generated/LOD/` altında 6 prosedürel mesh yer alır.
 
 | LOD Seviyesi | Ekran Yüksekliği Eşiği | Mesh Yapısı (Taç + Gövde) | Ağaç Başına Üçgen | Tasarruf | Gölge |
 | --- | --- | --- | --- | --- | --- |
@@ -121,8 +122,12 @@ Parkur çevresindeki `102` ağaçta `LODFadeMode.CrossFade` (`animateCrossFading
   - **`L` tuşu:** `MaterialPropertyBlock` kullanarak materyal kopyası (draw call / bellek artışı) üretmeden LOD seviyelerini renklendirir (**Yeşil = LOD0**, **Sarı = LOD1**, **Kırmızı = LOD2**).
   - **`B` tuşu:** `QualitySettings.lodBias` değerini `2.0` ↔ `0.4` arasında değiştirerek uzak LOD geçişlerini yakından gösterir.
 
-### 6.3 Unity `6.6` (`6000.6.12f1`) Kalite Güvencesi
+### 6.3 Toon Shaders Pro for URP Görsel Hattı
+- **16 Materyal Dönüştürüldü:** `5` Blink karakter materyali, `2` Building Apartment materyali ve `9` proje materyali `"Toon Shaders Pro/URP/Toon"` (`Toon.shader`, 3 bantlı cel-shading + rim light) shader'ına yükseltildi (sıfır pembe/Built-in materyal).
+- **Render Graph Dış Çizgi (`OutlineFeature`):** `PC_Renderer.asset` ve `Mobile_Renderer.asset` içine URP Render Graph uyumlu `OutlineFeature` eklendi; `Global Volume` profilinde `HighQualityObjectMaskOutlines` (kalınlık `2`, yumuşatma `1.8`, dış kenar, `70–115 m` mesafe sönümlenmesi) yapılandırıldı. **`T`** tuşuyla anlık açıp kapatılabilir.
+
+### 6.4 Unity `6.6` (`6000.6.12f1`) Kalite Güvencesi
 - **Fast Enter Play Mode (Domain Reload Kapalı):** Tüm statik referanslar `[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]` ile sıfırlanır.
-- **Sıfır Hata / Sıfır Uyarı:** Unity 6.5/6.6'da kullanımdan kalkan (`GetInstanceID`, `FindObjectsSortMode`, `FindObjectOfType`, eski Input Manager vb.) API'lerden kaçınılmıştır.
-- **Tek Tıkla Idempotent Kurulum (`Assets/Editor/SunumKurulum.cs`):** `Tools > Sunum > Hepsini Kur (Oyun + LOD + Culling)` menüsüyle bitiş çizgisi, sandık tuzağı, 102 LOD ağaç, sistem yöneticisi ve Umbra bake tek seferde yeniden oluşturulabilir.
-- **Otomatik Doğrulama:** Batch kurulum + Occlusion bake ve 3 senaryolu Play-Mode smoke test (`SMOKE_CHEST_RANGE`, `SMOKE_CHEST_ELIM`, `SMOKE_SPINNER_ELIM`, `SMOKE_VICTORY`) `errors=0` ve sıfır uyarı ile tamamlanmıştır.
+- **Sıfır Hata / Sıfır Uyarı:** `Toon Shaders Pro` içindeki Unity `6.3+` `VolumeComponent.displayName` `CS0618` uyarısı `#if !UNITY_6000_3_OR_NEWER` ile giderildi. Unity 6.5/6.6'da kullanımdan kalkan API'ler kullanılmadı.
+- **Tek Tıkla Idempotent Kurulum (`Assets/Editor/SunumKurulum.cs`):** `Tools > Sunum > Hepsini Kur (Oyun + LOD + Culling)` menüsüyle Toon materyalleri, karakter + animator, `14` arka plan bina (`_ArkaPlan_Binalar`), bitiş çizgisi, sandık tuzağı, `112` LOD ağaç, sistem yöneticisi ve Umbra bake tek seferde yeniden oluşturulabilir.
+- **Otomatik Doğrulama:** Batch kurulum + Occlusion bake ve kapsamlı Play-Mode smoke test (`SMOKE_CHAR`, `SMOKE_BUILDINGS`, `SMOKE_SHADERS`, `SMOKE_CHEST_RANGE`, `SMOKE_CHEST_ELIM`, `SMOKE_SPINNER_ELIM`, `SMOKE_VICTORY`) `errors=0` ve sıfır uyarı ile tamamlanmıştır.
