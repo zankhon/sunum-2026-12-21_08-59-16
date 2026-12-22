@@ -15,7 +15,26 @@ public static class SunumKurulum
     const string ScenePath = "Assets/Scenes/SampleScene.unity";
     const string GeneratedFolder = "Assets/Generated";
     const string MeshFolder = "Assets/Generated/LOD";
+    const string WallGeneratedFolder = "Assets/Generated/Walls";
+    const string InnerWallMatPath = "Assets/Generated/Walls/Duvar_Desen_Ic.mat";
+    const string WallTrimMatPath = "Assets/Generated/Walls/Duvar_Ust_Serit.mat";
     const string PlayerAnimatorPath = "Assets/Generated/PlayerAnimator.controller";
+
+    const float WallHeight = 3.20f;
+    const float WallTileMeters = 3.20f;
+    const float WallTrimHeight = 0.14f;
+    const float WallTrimOverhang = 0.12f;
+
+    // Wall prefab
+    const string GuidWallPrefab = "3d86f9a4bca84674ba3c804044851242";
+
+    // Real Materials vol.10 - Patterns
+    const string GuidTexPattern08D = "b04e2ff78a290ca41b84c1273ec7807e";
+    const string GuidTexPattern08N = "c6968b58da5140944900fd8fc8d96b8a";
+    const string GuidTexPattern01D = "cdc45bfeaade5934d82ee3c45860b6c2";
+    const string GuidTexPattern01N = "dfe245c9ca71d2a43bbf244bf37c0a8f";
+    const string GuidTexPattern06D = "4bdf8113865f82b43b6fbd85bd0ef56d";
+    const string GuidTexPattern06N = "62809007baa8b1243aee010fd28dd84b";
 
     // Project materials
     const string GuidYesil = "5421b5ab3c6ccb64384778b97e0bae1f";
@@ -117,7 +136,8 @@ public static class SunumKurulum
                 || r.name == SunumSabitleri.SistemlerAdi
                 || r.name == SunumSabitleri.SandikAdi
                 || r.name == SunumSabitleri.BinalarKokAdi
-                || r.name == SunumSabitleri.YeniParkurKokAdi)
+                || r.name == SunumSabitleri.YeniParkurKokAdi
+                || r.name == SunumSabitleri.DuvarSusleriKokAdi)
             {
                 Object.DestroyImmediate(r);
             }
@@ -168,6 +188,26 @@ public static class SunumKurulum
         ground.transform.localScale = new Vector3(20f, 1f, 30.2f);
         Physics.SyncTransforms();
 
+        Bounds groundBounds = groundRenderer.bounds;
+        UpdateWallPrefabHeight();
+        Material outerWallMat = LoadMaterial(GuidGri);
+        Material innerWallMat = AssetDatabase.LoadAssetAtPath<Material>(InnerWallMatPath);
+        Material wallTrimMat = AssetDatabase.LoadAssetAtPath<Material>(WallTrimMatPath);
+        if (innerWallMat == null || wallTrimMat == null)
+            throw new System.Exception("[Sunum] Duvar desen materyalleri oluşturulamadı.");
+
+        GameObject trimRoot = new GameObject(SunumSabitleri.DuvarSusleriKokAdi);
+        int decoratedWalls = 0;
+        foreach (Renderer r in allRenderers)
+        {
+            if (r is MeshRenderer mr && IsGrayWall(mr, outerWallMat, innerWallMat, ground, player))
+            {
+                UpgradeAndDecorateWall(mr, groundBounds.max.y, outerWallMat, innerWallMat, wallTrimMat, trimRoot.transform);
+                decoratedWalls++;
+            }
+        }
+        Physics.SyncTransforms();
+
         Material redToon = LoadMaterial(GuidKirmizi);
         foreach (flyatplayer proj in projectiles)
         {
@@ -188,7 +228,6 @@ public static class SunumKurulum
         RuntimeAnimatorController playerCtrl = BuildOrUpdatePlayerAnimator();
         SetupPlayerCharacter(player, playerCtrl);
 
-        Bounds groundBounds = groundRenderer.bounds;
         Vector3 start = player.transform.position;
         Bounds course = new Bounds(start, Vector3.zero);
         var hazards = new List<Renderer>();
@@ -210,8 +249,9 @@ public static class SunumKurulum
         }
         course.Expand(new Vector3(16f, 0f, 16f));
 
-        int newObstacleCount = CreateExtendedParkour(groundBounds.max.y, ref staticCount, out Bounds newCourseBounds);
+        int newObstacleCount = CreateExtendedParkour(groundBounds.max.y, outerWallMat, innerWallMat, wallTrimMat, trimRoot.transform, ref staticCount, ref decoratedWalls, out Bounds newCourseBounds);
         course.Encapsulate(newCourseBounds);
+        Physics.SyncTransforms();
 
         Vector3 finishPos = new Vector3(-10.0f, groundBounds.max.y, 152.0f);
         CreateFinish(finishPos);
@@ -240,6 +280,7 @@ public static class SunumKurulum
         EditorSceneManager.MarkSceneDirty(scene);
         Debug.Log("[Sunum] Kurulum tamam. Toon materyal: " + upgradedMats
                   + ", Gizlenen küp: " + hiddenPlaceholders
+                  + ", Dekorlu duvar: " + decoratedWalls
                   + ", Yeni engel: " + newObstacleCount
                   + ", Bina: " + buildingCount
                   + ", Statik nesne: " + staticCount
@@ -272,24 +313,85 @@ public static class SunumKurulum
         foreach (string g in matGuids)
         {
             Material mat = AssetDatabase.LoadAssetAtPath<Material>(AssetDatabase.GUIDToAssetPath(g));
-            if (mat == null) continue;
+            if (mat == null || mat.name == "gri") continue;
             Color c = mat.HasProperty("_BaseColor") ? mat.GetColor("_BaseColor") : Color.white;
             bool isGold = mat.name == "sarı";
             ApplyToonStyle(mat, toon, c, null, isGold);
             count++;
         }
 
+        // Real Materials vol.10 - Patterns wall materials
+        count += ConfigureWallPatternMaterials(toon);
+
         return count;
+    }
+
+    static int ConfigureWallPatternMaterials(Shader toon)
+    {
+        EnsureFolder(WallGeneratedFolder);
+
+        Material outerMat = LoadMaterial(GuidGri);
+        ApplyPatternToonMaterial(
+            outerMat, toon,
+            new Color(0.86f, 0.88f, 0.92f, 1f),
+            LoadTexture(GuidTexPattern08D),
+            LoadTexture(GuidTexPattern08N),
+            bumpScale: 1.15f, smoothness: 0.35f, metallic: 0.12f);
+
+        Material innerMat = GetOrCreateMaterial(InnerWallMatPath, toon);
+        ApplyPatternToonMaterial(
+            innerMat, toon,
+            new Color(0.80f, 0.84f, 0.90f, 1f),
+            LoadTexture(GuidTexPattern01D),
+            LoadTexture(GuidTexPattern01N),
+            bumpScale: 1.15f, smoothness: 0.32f, metallic: 0.10f);
+
+        Material trimMat = GetOrCreateMaterial(WallTrimMatPath, toon);
+        ApplyPatternToonMaterial(
+            trimMat, toon,
+            new Color(0.36f, 0.39f, 0.45f, 1f),
+            LoadTexture(GuidTexPattern06D),
+            LoadTexture(GuidTexPattern06N),
+            bumpScale: 1.0f, smoothness: 0.45f, metallic: 0.25f);
+
+        return 3;
+    }
+
+    static Material GetOrCreateMaterial(string assetPath, Shader shader)
+    {
+        Material mat = AssetDatabase.LoadAssetAtPath<Material>(assetPath);
+        if (mat != null) return mat;
+        mat = new Material(shader);
+        AssetDatabase.CreateAsset(mat, assetPath);
+        return mat;
+    }
+
+    static void ApplyPatternToonMaterial(Material mat, Shader toon, Color baseColor, Texture baseMap, Texture normalMap, float bumpScale, float smoothness, float metallic)
+    {
+        ApplyToonStyle(mat, toon, baseColor, baseMap, true);
+        mat.SetTexture("_BumpMap", normalMap);
+        mat.SetFloat("_BumpScale", bumpScale);
+        mat.SetFloat("_Smoothness", smoothness);
+        mat.SetFloat("_Metallic", metallic);
+        mat.SetColor("_SpecularColor", new Color(0.75f, 0.78f, 0.85f, 1f));
+        mat.SetColor("_MiddleTint", new Color(0.78f, 0.80f, 0.86f, 1f));
+        mat.SetColor("_ShadowTint", new Color(0.45f, 0.48f, 0.56f, 1f));
+        EditorUtility.SetDirty(mat);
     }
 
     static void ApplyToonStyle(Material mat, Shader toon, Color baseColor, Texture baseMap, bool glossy)
     {
         mat.shader = toon;
         mat.SetTexture("_BaseMap", baseMap);
+        mat.SetTextureScale("_BaseMap", Vector2.one);
+        mat.SetTextureOffset("_BaseMap", Vector2.zero);
+        mat.SetTexture("_BumpMap", null);
+        mat.SetFloat("_BumpScale", 1f);
         mat.SetColor("_BaseColor", baseColor);
         mat.SetFloat("_Surface", 0f);
         mat.SetFloat("_Cull", 2f);
         mat.SetFloat("_AlphaClip", 0f);
+        mat.DisableKeyword("_ALPHATEST_ON");
         mat.SetFloat("_ReceiveShadows", 1f);
         mat.EnableKeyword("_RECEIVE_SHADOWS_ON");
         mat.SetFloat("_UseSecondThreshold", 1f);
@@ -608,20 +710,20 @@ public static class SunumKurulum
         return count;
     }
 
-    static int CreateExtendedParkour(float groundY, ref int staticCount, out Bounds newCourseBounds)
+    static int CreateExtendedParkour(float groundY, Material outerWallMat, Material innerWallMat, Material wallTrimMat, Transform trimRoot, ref int staticCount, ref int decoratedWalls, out Bounds newCourseBounds)
     {
-        Material gray = LoadMaterial(GuidGri);
         Material red = LoadMaterial(GuidKirmizi);
         Material purple = LoadMaterial(GuidMor);
         Material brown = LoadMaterial(GuidKahverengi);
 
         GameObject root = new GameObject(SunumSabitleri.YeniParkurKokAdi);
         int obstacles = 0;
+        float wallCenterY = groundY + WallHeight * 0.5f;
 
         // Dış koridor uzatma duvarları (mevcut koridor X=-17.91 ve X=-2.11 devamı).
-        CreateStaticWall(root.transform, "Koridor_Duvar_Sol", new Vector3(-17.91f, 0.53f, 111.5f), new Vector3(1.04f, 1.43f, 94.0f), gray, ref staticCount);
-        CreateStaticWall(root.transform, "Koridor_Duvar_Sag", new Vector3(-2.11f, 0.53f, 110.5f), new Vector3(1.04f, 1.43f, 96.0f), gray, ref staticCount);
-        CreateStaticWall(root.transform, "Koridor_Duvar_Kuzey", new Vector3(-10.0f, 0.53f, 158.5f), new Vector3(16.8f, 1.43f, 1.04f), gray, ref staticCount);
+        CreateStaticWall(root.transform, "Koridor_Duvar_Sol", new Vector3(-17.91f, wallCenterY, 111.5f), new Vector3(1.04f, WallHeight, 94.0f), groundY, outerWallMat, innerWallMat, wallTrimMat, trimRoot, ref staticCount, ref decoratedWalls);
+        CreateStaticWall(root.transform, "Koridor_Duvar_Sag", new Vector3(-2.11f, wallCenterY, 110.5f), new Vector3(1.04f, WallHeight, 96.0f), groundY, outerWallMat, innerWallMat, wallTrimMat, trimRoot, ref staticCount, ref decoratedWalls);
+        CreateStaticWall(root.transform, "Koridor_Duvar_Kuzey", new Vector3(-10.0f, wallCenterY, 158.5f), new Vector3(16.8f, WallHeight, 1.04f), groundY, outerWallMat, innerWallMat, wallTrimMat, trimRoot, ref staticCount, ref decoratedWalls);
 
         // Etap A — Kayan Bariyer Geçidi (Z = 69, 75, 81)
         CreateMovingBlock(root.transform, "Kayan_Engel_1", new Vector3(-10.0f, 0.65f, 69.0f), new Vector3(6.0f, 1.3f, 0.85f), red, new Vector3(3.8f, 0f, 0f), 1.9f, 0f); obstacles++;
@@ -629,9 +731,9 @@ public static class SunumKurulum
         CreateMovingBlock(root.transform, "Kayan_Engel_3", new Vector3(-10.0f, 0.65f, 81.0f), new Vector3(6.0f, 1.3f, 0.85f), red, new Vector3(3.8f, 0f, 0f), 2.0f, 1.57f); obstacles++;
 
         // Etap B — Dar Slalom + Yakınlık Tetikli Düşen Bloklar (Z = 89..103)
-        CreateStaticWall(root.transform, "Slalom_Duvar_1", new Vector3(-12.3f, 0.53f, 89.0f), new Vector3(10.2f, 1.43f, 1.04f), gray, ref staticCount); obstacles++;
-        CreateStaticWall(root.transform, "Slalom_Duvar_2", new Vector3(-7.7f, 0.53f, 96.0f), new Vector3(10.2f, 1.43f, 1.04f), gray, ref staticCount); obstacles++;
-        CreateStaticWall(root.transform, "Slalom_Ada", new Vector3(-10.0f, 0.53f, 103.0f), new Vector3(6.4f, 1.43f, 1.8f), gray, ref staticCount); obstacles++;
+        CreateStaticWall(root.transform, "Slalom_Duvar_1", new Vector3(-12.3f, wallCenterY, 89.0f), new Vector3(10.2f, WallHeight, 1.04f), groundY, outerWallMat, innerWallMat, wallTrimMat, trimRoot, ref staticCount, ref decoratedWalls); obstacles++;
+        CreateStaticWall(root.transform, "Slalom_Duvar_2", new Vector3(-7.7f, wallCenterY, 96.0f), new Vector3(10.2f, WallHeight, 1.04f), groundY, outerWallMat, innerWallMat, wallTrimMat, trimRoot, ref staticCount, ref decoratedWalls); obstacles++;
+        CreateStaticWall(root.transform, "Slalom_Ada", new Vector3(-10.0f, wallCenterY, 103.0f), new Vector3(6.4f, WallHeight, 1.8f), groundY, outerWallMat, innerWallMat, wallTrimMat, trimRoot, ref staticCount, ref decoratedWalls); obstacles++;
 
         CreateProximityDropper(root.transform, "Dusen_Tuzak_1", new Vector3(-5.0f, groundY + 9.0f, 92.5f), new Vector3(2.1f, 0.9f, 2.1f), purple, 13.5f); obstacles++;
         CreateProximityDropper(root.transform, "Dusen_Tuzak_2", new Vector3(-15.0f, groundY + 9.0f, 99.5f), new Vector3(2.1f, 0.9f, 2.1f), purple, 13.5f); obstacles++;
@@ -651,18 +753,176 @@ public static class SunumKurulum
         return obstacles;
     }
 
-    static void CreateStaticWall(Transform parent, string name, Vector3 pos, Vector3 scale, Material mat, ref int staticCount)
+    static void CreateStaticWall(Transform parent, string name, Vector3 pos, Vector3 scale, float groundY, Material outerWallMat, Material innerWallMat, Material wallTrimMat, Transform trimRoot, ref int staticCount, ref int decoratedWalls)
     {
         GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
         go.name = name;
         go.transform.SetParent(parent, false);
         go.transform.position = pos;
         go.transform.localScale = scale;
-        go.GetComponent<MeshRenderer>().sharedMaterial = mat;
         go.AddComponent<obejecthit>();
         StaticEditorFlags flags = StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic;
         GameObjectUtility.SetStaticEditorFlags(go, flags);
         staticCount++;
+
+        MeshRenderer mr = go.GetComponent<MeshRenderer>();
+        DecorateWallMeshAndTrim(mr, groundY, outerWallMat, innerWallMat, wallTrimMat, trimRoot);
+        decoratedWalls++;
+    }
+
+    static void UpdateWallPrefabHeight()
+    {
+        string prefabPath = AssetDatabase.GUIDToAssetPath(GuidWallPrefab);
+        if (string.IsNullOrEmpty(prefabPath)) return;
+
+        GameObject prefabRoot = PrefabUtility.LoadPrefabContents(prefabPath);
+        try
+        {
+            Vector3 lp = prefabRoot.transform.localPosition;
+            Vector3 ls = prefabRoot.transform.localScale;
+            prefabRoot.transform.localPosition = new Vector3(lp.x, WallHeight * 0.5f, lp.z);
+            prefabRoot.transform.localScale = new Vector3(ls.x, WallHeight, ls.z);
+            PrefabUtility.SaveAsPrefabAsset(prefabRoot, prefabPath);
+        }
+        finally
+        {
+            PrefabUtility.UnloadPrefabContents(prefabRoot);
+        }
+    }
+
+    static bool IsGrayWall(MeshRenderer mr, Material outerWallMat, Material innerWallMat, GameObject ground, GameObject player)
+    {
+        if (mr == null || !mr.enabled) return false;
+        Material shared = mr.sharedMaterial;
+        if (shared != outerWallMat && shared != innerWallMat) return false;
+        GameObject go = mr.gameObject;
+        if (go == ground || go.transform.IsChildOf(player.transform)) return false;
+        if (PlaceholderBackdropCubes.Contains(go.name)) return false;
+        if (go.GetComponentInParent<Rigidbody>(true) != null) return false;
+        if (go.GetComponentInParent<spinner>(true) != null) return false;
+        if (go.GetComponentInParent<MovingObstacle>(true) != null) return false;
+        if (go.GetComponentInParent<dropper>(true) != null) return false;
+        if (go.GetComponentInParent<flyatplayer>(true) != null) return false;
+        return true;
+    }
+
+    static void UpgradeAndDecorateWall(MeshRenderer mr, float groundY, Material outerWallMat, Material innerWallMat, Material wallTrimMat, Transform trimRoot)
+    {
+        Transform t = mr.transform;
+        float parentScaleY = t.parent != null ? Mathf.Max(0.0001f, Mathf.Abs(t.parent.lossyScale.y)) : 1f;
+        Vector3 ls = t.localScale;
+        t.localScale = new Vector3(ls.x, WallHeight / parentScaleY, ls.z);
+        Vector3 wp = t.position;
+        t.position = new Vector3(wp.x, groundY + WallHeight * 0.5f, wp.z);
+
+        DecorateWallMeshAndTrim(mr, groundY, outerWallMat, innerWallMat, wallTrimMat, trimRoot);
+
+        if (PrefabUtility.IsPartOfPrefabInstance(t))
+        {
+            PrefabUtility.RecordPrefabInstancePropertyModifications(t);
+            PrefabUtility.RecordPrefabInstancePropertyModifications(mr);
+            MeshFilter mf = mr.GetComponent<MeshFilter>();
+            if (mf != null) PrefabUtility.RecordPrefabInstancePropertyModifications(mf);
+        }
+        EditorUtility.SetDirty(t);
+        EditorUtility.SetDirty(mr);
+        EditorUtility.SetDirty(mr.gameObject);
+    }
+
+    static void DecorateWallMeshAndTrim(MeshRenderer mr, float groundY, Material outerWallMat, Material innerWallMat, Material wallTrimMat, Transform trimRoot)
+    {
+        Transform t = mr.transform;
+        Vector3 worldSize = new Vector3(
+            Mathf.Max(0.1f, Mathf.Abs(t.lossyScale.x)),
+            WallHeight,
+            Mathf.Max(0.1f, Mathf.Abs(t.lossyScale.z)));
+
+        bool isOuterOrLong = Mathf.Max(worldSize.x, worldSize.z) >= 14f || mr.name.StartsWith("Koridor_Duvar");
+        mr.sharedMaterial = isOuterOrLong ? outerWallMat : innerWallMat;
+
+        MeshFilter mf = mr.GetComponent<MeshFilter>();
+        if (mf != null)
+        {
+            mf.sharedMesh = GetOrCreateWallBoxMesh(worldSize, WallTileMeters, "Duvar_Box");
+            EditorUtility.SetDirty(mf);
+        }
+
+        Vector3 trimSize = new Vector3(worldSize.x + WallTrimOverhang, WallTrimHeight, worldSize.z + WallTrimOverhang);
+        GameObject trim = new GameObject(mr.name + "_Ust");
+        trim.transform.SetParent(trimRoot, false);
+        trim.transform.position = new Vector3(t.position.x, groundY + WallHeight + WallTrimHeight * 0.5f, t.position.z);
+        trim.transform.rotation = t.rotation;
+        trim.transform.localScale = trimSize;
+        trim.AddComponent<MeshFilter>().sharedMesh = GetOrCreateWallBoxMesh(trimSize, 2.0f, "Duvar_Trim");
+        MeshRenderer trimMr = trim.AddComponent<MeshRenderer>();
+        trimMr.sharedMaterial = wallTrimMat;
+        trimMr.shadowCastingMode = ShadowCastingMode.On;
+        trimMr.receiveShadows = true;
+        GameObjectUtility.SetStaticEditorFlags(trim, StaticEditorFlags.OccludeeStatic);
+    }
+
+    static Mesh GetOrCreateWallBoxMesh(Vector3 worldSize, float tileMeters, string prefix)
+    {
+        EnsureFolder(WallGeneratedFolder);
+        int rx = Mathf.Max(1, Mathf.RoundToInt(worldSize.x * 10f));
+        int ry = Mathf.Max(1, Mathf.RoundToInt(worldSize.y * 10f));
+        int rz = Mathf.Max(1, Mathf.RoundToInt(worldSize.z * 10f));
+        string name = prefix + "_" + rx + "_" + ry + "_" + rz;
+        string path = WallGeneratedFolder + "/" + name + ".asset";
+        Mesh existing = AssetDatabase.LoadAssetAtPath<Mesh>(path);
+        if (existing != null) return existing;
+
+        Vector3 roundedSize = new Vector3(rx * 0.1f, ry * 0.1f, rz * 0.1f);
+        Mesh mesh = BuildWallBoxMesh(roundedSize, tileMeters);
+        mesh.name = name;
+        AssetDatabase.CreateAsset(mesh, path);
+        return mesh;
+    }
+
+    static Mesh BuildWallBoxMesh(Vector3 worldSize, float tileMeters)
+    {
+        float ux = worldSize.x / tileMeters;
+        float uy = worldSize.y / tileMeters;
+        float uz = worldSize.z / tileMeters;
+
+        var vertices = new List<Vector3>(24);
+        var normals = new List<Vector3>(24);
+        var uvs = new List<Vector2>(24);
+        var triangles = new List<int>(36);
+
+        void AddFace(Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Vector3 n, float u, float v)
+        {
+            int idx = vertices.Count;
+            vertices.Add(p0); vertices.Add(p1); vertices.Add(p2); vertices.Add(p3);
+            normals.Add(n); normals.Add(n); normals.Add(n); normals.Add(n);
+            uvs.Add(new Vector2(0f, 0f));
+            uvs.Add(new Vector2(0f, v));
+            uvs.Add(new Vector2(u, v));
+            uvs.Add(new Vector2(u, 0f));
+            triangles.Add(idx); triangles.Add(idx + 1); triangles.Add(idx + 2);
+            triangles.Add(idx); triangles.Add(idx + 2); triangles.Add(idx + 3);
+        }
+
+        // Front (+Z) & Back (-Z)
+        AddFace(new Vector3(0.5f, -0.5f, 0.5f), new Vector3(0.5f, 0.5f, 0.5f), new Vector3(-0.5f, 0.5f, 0.5f), new Vector3(-0.5f, -0.5f, 0.5f), Vector3.forward, ux, uy);
+        AddFace(new Vector3(-0.5f, -0.5f, -0.5f), new Vector3(-0.5f, 0.5f, -0.5f), new Vector3(0.5f, 0.5f, -0.5f), new Vector3(0.5f, -0.5f, -0.5f), Vector3.back, ux, uy);
+
+        // Right (+X) & Left (-X)
+        AddFace(new Vector3(0.5f, -0.5f, -0.5f), new Vector3(0.5f, 0.5f, -0.5f), new Vector3(0.5f, 0.5f, 0.5f), new Vector3(0.5f, -0.5f, 0.5f), Vector3.right, uz, uy);
+        AddFace(new Vector3(-0.5f, -0.5f, 0.5f), new Vector3(-0.5f, 0.5f, 0.5f), new Vector3(-0.5f, 0.5f, -0.5f), new Vector3(-0.5f, -0.5f, -0.5f), Vector3.left, uz, uy);
+
+        // Top (+Y) & Bottom (-Y)
+        AddFace(new Vector3(-0.5f, 0.5f, -0.5f), new Vector3(-0.5f, 0.5f, 0.5f), new Vector3(0.5f, 0.5f, 0.5f), new Vector3(0.5f, 0.5f, -0.5f), Vector3.up, ux, uz);
+        AddFace(new Vector3(-0.5f, -0.5f, 0.5f), new Vector3(-0.5f, -0.5f, -0.5f), new Vector3(0.5f, -0.5f, -0.5f), new Vector3(0.5f, -0.5f, 0.5f), Vector3.down, ux, uz);
+
+        var mesh = new Mesh();
+        mesh.SetVertices(vertices);
+        mesh.SetNormals(normals);
+        mesh.SetUVs(0, uvs);
+        mesh.SetTriangles(triangles, 0);
+        mesh.RecalculateBounds();
+        mesh.RecalculateTangents();
+        return mesh;
     }
 
     static void CreateMovingBlock(Transform parent, string name, Vector3 pos, Vector3 scale, Material mat, Vector3 offset, float speed, float phase)

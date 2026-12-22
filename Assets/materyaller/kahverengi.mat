@@ -138,7 +138,7 @@ Material:
     - _XRMotionVectorsPass: 1
     - _ZWrite: 1
     m_Colors:
-    - _BaseColor: {r: 0.54509795, g: 0.27058804, b: 0.07450972, a: 1}
+    - _BaseColor: {r: 0.54509795, g: 0.270588, b: 0.07450969, a: 1}
     - _Color: {r: 0.54509807, g: 0.27058816, b: 0.07450979, a: 1}
     - _DiffuseThresholds: {r: -0.21, g: -0.2, b: 0.45, a: 0.48}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}

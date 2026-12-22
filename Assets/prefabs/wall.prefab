@@ -29,8 +29,8 @@ Transform:
   m_GameObject: {fileID: 6458969054756699428}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
-  m_LocalPosition: {x: -0.95367, y: 0.53, z: 13.558121}
-  m_LocalScale: {x: 35.97817, y: 1.432329, z: 1.0442}
+  m_LocalPosition: {x: -0.95367, y: 1.6, z: 13.558121}
+  m_LocalScale: {x: 35.97817, y: 3.2, z: 1.0442}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 0}
@@ -125,3 +125,4 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 08329624571d11245926fc2a8f034a20, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::obejecthit
+  hitColor: {r: 0, g: 1, b: 1, a: 1}

@@ -131,8 +131,9 @@ Parkur çevresindeki `140` ağaçta `LODFadeMode.CrossFade` (`animateCrossFading
   - **`L` tuşu:** `MaterialPropertyBlock` kullanarak materyal kopyası (draw call / bellek artışı) üretmeden LOD seviyelerini renklendirir (**Yeşil = LOD0**, **Sarı = LOD1**, **Kırmızı = LOD2**).
   - **`B` tuşu:** `QualitySettings.lodBias` değerini `2.0` ↔ `0.4` arasında değiştirerek uzak LOD geçişlerini yakından gösterir.
 
-### 6.3 Toon Shaders Pro for URP Görsel Hattı
-- **16 Materyal Dönüştürüldü:** `5` Blink karakter materyali, `2` Building Apartment materyali ve `9` proje materyali `"Toon Shaders Pro/URP/Toon"` (`Toon.shader`, 3 bantlı cel-shading + rim light) shader'ına yükseltildi (sıfır pembe/Built-in materyal).
+### 6.3 Toon Shaders Pro for URP & Duvar Dekorasyonu
+- **18 Materyal Toon Hattında:** `5` Blink karakter materyali, `2` Building Apartment materyali, `8` proje materyali ve `3` `Real Materials vol.10 - Patterns` duvar desen materyali `"Toon Shaders Pro/URP/Toon"` (`Toon.shader`, 3 bantlı cel-shading + rim light) shader'ına yükseltildi (sıfır pembe/Built-in materyal).
+- **Yükseltilmiş & Desenli Duvarlar (`3.20 m`):** Tüm `31` gri duvar (`wall.prefab` örnekleri, `wall 2..4` ve `_Yeni_Parkur` koridor/slalom duvarları) `1.43 m`'den **`3.20 m`** yüksekliğe çıkarıldı (`y = 0` zemine tam oturur). Uzun/dış duvarlarda **Pattern 08** (`gri.mat`), iç/slalom duvarlarda **Pattern 01** (`Duvar_Desen_Ic.mat`), `_Duvar_Susleri` altındaki üst şerit/korkuluklarda (`31` adet, collider'sız) **Pattern 06** (`Duvar_Ust_Serit.mat`) normal map'li dokuları kullanıldı. `Assets/Generated/Walls/` altındaki dünya ölçekli box-UV mesh'leri sayesinde uzun duvarlarda doku esnemesi (UV stretching) oluşmaz; Umbra Occlusion Culling bake yeniden alındı.
 - **Render Graph Dış Çizgi (`OutlineFeature`):** `PC_Renderer.asset` ve `Mobile_Renderer.asset` içine URP Render Graph uyumlu `OutlineFeature` eklendi; `Global Volume` profilinde `HighQualityObjectMaskOutlines` (kalınlık `2`, yumuşatma `1.8`, dış kenar, `70–115 m` mesafe sönümlenmesi) yapılandırıldı. **`T`** tuşuyla anlık açıp kapatılabilir.
 
 ### 6.4 Unity `6.6` (`6000.6.12f1`) Kalite Güvencesi
