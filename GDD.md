@@ -15,7 +15,7 @@
 | **Render Pipeline** | Universal Render Pipeline (`URP 17.6.0`, Forward+) |
 | **Paketler** | Unity Input System (`1.20.1`), Cinemachine (`6.6.0`), uGUI (`2.6.0`) |
 | **Platform** | PC (Windows Standalone / Unity Editor) |
-| **Kontroller** | Klavye: `WASD` / Ok Tuşları (Hareket), `E` / `F` / `Enter` (Etkileşim), `R` (Yeniden Başlat), `Esc` (Çıkış) • Gamepad: Sol Analog (Hareket), South/West (Etkileşim) |
+| **Kontroller** | Klavye/Fare: `WASD` / Ok Tuşları (Kameraya Göre Hareket), **Sağ Tık Sürükle** (Kamera Döndürme), **Fare Tekerleği** (Zoom), `E` / `F` / `Enter` (Etkileşim), `R` (Yeniden Başlat), `Esc` (Çıkış) • Gamepad: Sol Analog (Hareket), Sağ Analog (Kamera), South/West (Etkileşim) |
 | **Sunum / Debug Tuşları** | `F1` (Performans Paneli), `O` (Occlusion Culling Toggle), `L` (LOD Renk Modu), `B` (Düşük LOD Bias Toggle), `T` (Toon Dış Çizgi Toggle) |
 
 ### Yüksek Konsept (High Concept)
@@ -57,8 +57,10 @@ flowchart LR
 - Etkileşim, bitiş veya elenme durumlarında `GameManager.Instance.IsMovementLocked` hareketi kilitler.
 - Elenme anında oyuncu hızları sıfırlanarak `isKinematic = true` moduna alınır (PhysX uyarısı üretmeden dondurulur), `Death` animasyonu tetiklenir ve `MaterialPropertyBlock` ile kırmızı vurulma tonu uygulanır.
 
-### 3.2 Kamera Sistemi
+### 3.2 Kamera Sistemi (`CameraOrbitController.cs`)
 - `CinemachineCamera` + `CinemachineFollow` (`FollowOffset: (0, 7, -10)`, `PositionDamping: (0.2, 0.2, 0.2)`) + `CinemachineHardLookAt`.
+- **Sağ tık basılı sürükleyerek** kamera serbestçe döndürülür (`15°–70°` dikey sınır), **fare tekerleği** ile yakınlaşılır/uzaklaşılır (`7–22 m`); **Gamepad sağ analog** desteği mevcuttur.
+- Oyuncu `WASD` hareketi ve karakter yönelimi kameranın baktığı yöne göre otomatik hesaplanır.
 - `Main Camera` üzerinde `useOcclusionCulling = true` ve `CameraLayerCulling` bileşeni aktiftir.
 
 ### 3.3 Engel ve Tuzak Matrisi

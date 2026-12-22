@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using ToonShadersPro.URP;
+using Unity.Cinemachine;
 using UnityEditor;
 using UnityEditor.Animations;
 using UnityEditor.SceneManagement;
@@ -128,6 +129,7 @@ public static class SunumKurulum
         GameObject player = null;
         Camera mainCam = null;
         triggerproje trapTrigger = null;
+        CinemachineFollow cmFollow = null;
         var allRenderers = new List<Renderer>();
         var projectiles = new List<flyatplayer>();
         int hiddenPlaceholders = 0;
@@ -140,6 +142,7 @@ public static class SunumKurulum
                 if (player == null && t.CompareTag("Player")) player = t.gameObject;
                 if (mainCam == null && t.CompareTag("MainCamera")) mainCam = t.GetComponent<Camera>();
                 if (trapTrigger == null) trapTrigger = t.GetComponent<triggerproje>();
+                if (cmFollow == null) cmFollow = t.GetComponent<CinemachineFollow>();
 
                 if (PlaceholderBackdropCubes.Contains(t.name))
                 {
@@ -229,6 +232,10 @@ public static class SunumKurulum
 
         mainCam.useOcclusionCulling = true;
         if (mainCam.GetComponent<CameraLayerCulling>() == null) mainCam.gameObject.AddComponent<CameraLayerCulling>();
+        if (cmFollow != null && cmFollow.GetComponent<CameraOrbitController>() == null)
+        {
+            cmFollow.gameObject.AddComponent<CameraOrbitController>();
+        }
 
         EditorSceneManager.MarkSceneDirty(scene);
         Debug.Log("[Sunum] Kurulum tamam. Toon materyal: " + upgradedMats

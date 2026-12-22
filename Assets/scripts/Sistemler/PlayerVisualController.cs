@@ -79,11 +79,10 @@ public class PlayerVisualController : MonoBehaviour
         float speed = 0f;
         if (!finished)
         {
-            if (playerMover != null && playerMover.CurrentInput.sqrMagnitude > 0.001f)
+            if (playerMover != null && playerMover.CurrentWorldMoveDir.sqrMagnitude > 0.001f)
             {
-                Vector2 inp = playerMover.CurrentInput;
-                moveDir = new Vector3(inp.x, 0f, inp.y);
-                speed = inp.magnitude * playerMover.MoveSpeed;
+                moveDir = playerMover.CurrentWorldMoveDir;
+                speed = moveDir.magnitude * playerMover.MoveSpeed;
             }
             else if (rb != null && !rb.isKinematic)
             {
