@@ -1,4 +1,5 @@
 using UnityEngine;
+using UnityEngine.Rendering;
 
 public class dropper : MonoBehaviour
 {
@@ -8,29 +9,26 @@ public class dropper : MonoBehaviour
 
     [SerializeField] float TimeToWait = 2f;
     [SerializeField] float triggerDistance = 0f;
-    [SerializeField] float warningDuration = 1.25f;
-    [SerializeField] float warningHoverHeight = 6.2f;
-    [SerializeField] float dropPunchSpeed = 4.5f;
+    [SerializeField] float warningDuration = 0.75f;
+    [SerializeField] float startDropHeight = 10.5f;
+    [SerializeField] float dropPunchSpeed = 3.5f;
     [SerializeField] bool eliminateOnHit = true;
 
     MeshRenderer myMeshrenderer;
     Rigidbody myRigidbody;
     Transform playerTransform;
-    MaterialPropertyBlock block;
 
     DropState state = DropState.Idle;
     Vector3 startPos;
-    Vector3 hoverPos;
+    float releaseHeight;
+    float groundContactY;
     float warningElapsed;
     float dropElapsed;
     float footprintX = 2f;
     float footprintZ = 2f;
 
-    GameObject warningRoot;
-    Renderer outerWarnRenderer;
-    Renderer innerWarnRenderer;
-    Transform innerWarnTransform;
-    Light warningLight;
+    GameObject shadowGo;
+    Material shadowMat;
 
     public bool IsWarning => state == DropState.Warning;
     public bool HasDropped => state == DropState.Dropped;
@@ -45,10 +43,10 @@ public class dropper : MonoBehaviour
     {
         myMeshrenderer = GetComponent<MeshRenderer>();
         myRigidbody = GetComponent<Rigidbody>();
-        block = new MaterialPropertyBlock();
         startPos = transform.position;
         footprintX = Mathf.Max(0.8f, Mathf.Abs(transform.lossyScale.x));
         footprintZ = Mathf.Max(0.8f, Mathf.Abs(transform.lossyScale.z));
+        groundContactY = Mathf.Max(0.25f, Mathf.Abs(transform.lossyScale.y) * 0.5f);
 
         if (myMeshrenderer != null) myMeshrenderer.enabled = false;
         if (myRigidbody != null)
@@ -96,31 +94,13 @@ public class dropper : MonoBehaviour
             warningElapsed += Time.deltaTime;
             float p = Mathf.Clamp01(warningElapsed / Mathf.Max(0.05f, warningDuration));
 
-            float shake = 0.18f * (0.4f + 0.6f * p);
-            float ox = Mathf.Sin(warningElapsed * 48f) * shake;
-            float oz = Mathf.Cos(warningElapsed * 42f) * shake;
-            transform.position = hoverPos + new Vector3(ox, 0f, oz);
+            float highY = Mathf.Max(startPos.y, startDropHeight);
+            float y = Mathf.Lerp(highY, releaseHeight, p * p);
+            transform.position = new Vector3(startPos.x, y, startPos.z);
 
-            float flash = 0.5f + 0.5f * Mathf.Sin(warningElapsed * Mathf.Lerp(14f, 36f, p));
-            Color warnYellow = new Color(1f, 0.92f, 0.12f, 1f);
-            Color dangerRed = new Color(1f, 0.10f, 0.08f, 1f);
-            Color blockColor = Color.Lerp(warnYellow, dangerRed, Mathf.Clamp01(p * 0.7f + flash * 0.35f));
-            ApplyColor(myMeshrenderer, blockColor);
-
-            if (innerWarnTransform != null)
-            {
-                float fill = Mathf.Lerp(0.15f, 1f, p);
-                innerWarnTransform.localScale = new Vector3(footprintX * fill, 0.05f, footprintZ * fill);
-                ApplyColor(innerWarnRenderer, Color.Lerp(warnYellow, dangerRed, p));
-            }
-            if (outerWarnRenderer != null)
-            {
-                ApplyColor(outerWarnRenderer, Color.Lerp(new Color(0.9f, 0.25f, 0.05f, 1f), dangerRed, flash));
-            }
-            if (warningLight != null)
-            {
-                warningLight.intensity = Mathf.Lerp(1.5f, 6.0f, p * 0.7f + flash * 0.3f);
-            }
+            float scaleFactor = Mathf.Lerp(0.22f, 0.62f, p);
+            float alpha = Mathf.Lerp(0.20f, 0.45f, p);
+            UpdateShadow(scaleFactor, alpha);
 
             if (warningElapsed >= warningDuration)
             {
@@ -129,13 +109,17 @@ public class dropper : MonoBehaviour
             return;
         }
 
-        if (state == DropState.Dropped && warningRoot != null)
+        if (state == DropState.Dropped && shadowGo != null)
         {
             dropElapsed += Time.deltaTime;
-            if (dropElapsed >= 0.45f)
+            float h01 = Mathf.InverseLerp(releaseHeight, groundContactY, transform.position.y);
+            float scaleFactor = Mathf.Lerp(0.62f, 1.05f, h01);
+            float alpha = Mathf.Lerp(0.45f, 0.65f, h01);
+            UpdateShadow(scaleFactor, alpha);
+
+            if (transform.position.y <= groundContactY + 0.15f || dropElapsed >= 1.2f)
             {
-                Destroy(warningRoot);
-                warningRoot = null;
+                CleanupShadow();
             }
         }
     }
@@ -144,59 +128,75 @@ public class dropper : MonoBehaviour
     {
         state = DropState.Warning;
         warningElapsed = 0f;
-        hoverPos = new Vector3(startPos.x, Mathf.Min(startPos.y, warningHoverHeight), startPos.z);
-        transform.position = hoverPos;
+        float highY = Mathf.Max(startPos.y, startDropHeight);
+        releaseHeight = Mathf.Max(groundContactY + 2.0f, highY - 2.0f);
+        transform.position = new Vector3(startPos.x, highY, startPos.z);
 
         if (myMeshrenderer != null) myMeshrenderer.enabled = true;
 
-        Material baseMat = myMeshrenderer != null ? myMeshrenderer.sharedMaterial : null;
-        warningRoot = new GameObject(name + "_Uyari");
-        warningRoot.transform.position = new Vector3(hoverPos.x, 0f, hoverPos.z);
-
-        GameObject outer = CreateIndicatorPart("Uyari_Dis", warningRoot.transform, new Vector3(0f, 0.03f, 0f),
-            new Vector3(footprintX + 0.35f, 0.04f, footprintZ + 0.35f), baseMat);
-        outerWarnRenderer = outer.GetComponent<Renderer>();
-
-        GameObject inner = CreateIndicatorPart("Uyari_Ic", warningRoot.transform, new Vector3(0f, 0.055f, 0f),
-            new Vector3(footprintX * 0.15f, 0.05f, footprintZ * 0.15f), baseMat);
-        innerWarnTransform = inner.transform;
-        innerWarnRenderer = inner.GetComponent<Renderer>();
-
-        GameObject lightGo = new GameObject("Uyari_Isik");
-        lightGo.transform.SetParent(warningRoot.transform, false);
-        lightGo.transform.localPosition = new Vector3(0f, 1.4f, 0f);
-        warningLight = lightGo.AddComponent<Light>();
-        warningLight.type = LightType.Point;
-        warningLight.color = new Color(1f, 0.25f, 0.08f, 1f);
-        warningLight.range = 7f;
-        warningLight.intensity = 1.5f;
-        warningLight.shadows = LightShadows.None;
+        CreateShadow();
+        UpdateShadow(0.22f, 0.20f);
     }
 
-    static GameObject CreateIndicatorPart(string partName, Transform parent, Vector3 localPos, Vector3 localScale, Material mat)
+    void CreateShadow()
     {
-        GameObject go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        go.name = partName;
-        go.transform.SetParent(parent, false);
-        go.transform.localPosition = localPos;
-        go.transform.localScale = localScale;
-        Collider c = go.GetComponent<Collider>();
-        if (c != null) Destroy(c);
-        Renderer r = go.GetComponent<Renderer>();
+        CleanupShadow();
+
+        shadowGo = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        shadowGo.name = name + "_Golge";
+        // Layer 2 (Ignore Raycast): Toon OutlineFeature gölge diskine dış çizgi çizmesin.
+        shadowGo.layer = 2;
+        shadowGo.transform.position = new Vector3(startPos.x, 0.015f, startPos.z);
+
+        Collider col = shadowGo.GetComponent<Collider>();
+        if (col != null) Destroy(col);
+
+        Renderer r = shadowGo.GetComponent<Renderer>();
         if (r != null)
         {
-            if (mat != null) r.sharedMaterial = mat;
-            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.shadowCastingMode = ShadowCastingMode.Off;
+            r.receiveShadows = false;
+
+            Shader unlit = Shader.Find("Universal Render Pipeline/Unlit");
+            if (unlit != null)
+            {
+                shadowMat = new Material(unlit);
+                shadowMat.SetFloat("_Surface", 1f);
+                shadowMat.SetFloat("_Blend", 0f);
+                shadowMat.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+                shadowMat.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+                shadowMat.SetFloat("_SrcBlendAlpha", (float)BlendMode.One);
+                shadowMat.SetFloat("_DstBlendAlpha", (float)BlendMode.OneMinusSrcAlpha);
+                shadowMat.SetFloat("_ZWrite", 0f);
+                shadowMat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+                shadowMat.renderQueue = (int)RenderQueue.Transparent;
+                shadowMat.SetColor(BaseColorId, new Color(0f, 0f, 0f, 0.20f));
+                r.sharedMaterial = shadowMat;
+            }
+            else if (myMeshrenderer != null)
+            {
+                r.sharedMaterial = myMeshrenderer.sharedMaterial;
+            }
         }
-        return go;
+    }
+
+    void UpdateShadow(float scaleFactor, float alpha)
+    {
+        if (shadowGo != null)
+        {
+            shadowGo.transform.localScale = new Vector3(footprintX * scaleFactor, 0.006f, footprintZ * scaleFactor);
+        }
+        if (shadowMat != null)
+        {
+            shadowMat.SetColor(BaseColorId, new Color(0f, 0f, 0f, alpha));
+        }
     }
 
     void BeginDrop()
     {
         state = DropState.Dropped;
         dropElapsed = 0f;
-        transform.position = hoverPos;
-        ApplyColor(myMeshrenderer, new Color(1f, 0.08f, 0.06f, 1f));
+        transform.position = new Vector3(startPos.x, releaseHeight, startPos.z);
 
         if (myRigidbody != null)
         {
@@ -206,13 +206,18 @@ public class dropper : MonoBehaviour
         }
     }
 
-    void ApplyColor(Renderer r, Color color)
+    void CleanupShadow()
     {
-        if (r == null) return;
-        if (block == null) block = new MaterialPropertyBlock();
-        block.Clear();
-        block.SetColor(BaseColorId, color);
-        r.SetPropertyBlock(block);
+        if (shadowGo != null)
+        {
+            Destroy(shadowGo);
+            shadowGo = null;
+        }
+        if (shadowMat != null)
+        {
+            Destroy(shadowMat);
+            shadowMat = null;
+        }
     }
 
     void OnCollisionEnter(Collision other)
@@ -241,6 +246,6 @@ public class dropper : MonoBehaviour
 
     void OnDestroy()
     {
-        if (warningRoot != null) Destroy(warningRoot);
+        CleanupShadow();
     }
 }
