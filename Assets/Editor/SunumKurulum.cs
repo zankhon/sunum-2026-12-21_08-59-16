@@ -177,6 +177,7 @@ public static class SunumKurulum
             foreach (dropper existingDrop in root.GetComponentsInChildren<dropper>(true))
             {
                 existingDrop.ConfigureProximity(13.5f);
+                existingDrop.ConfigureTiming(0.55f, 9.0f, 12f);
                 EditorUtility.SetDirty(existingDrop);
             }
         }
@@ -684,6 +685,7 @@ public static class SunumKurulum
         go.AddComponent<obejecthit>();
         dropper dr = go.AddComponent<dropper>();
         dr.ConfigureProximity(triggerDist);
+        dr.ConfigureTiming(0.55f, 9.0f, 12f);
     }
 
     static void CreateSpinnerBar(Transform parent, string name, Vector3 pos, Vector3 scale, Material mat, float xAngle, float yAngle, float zAngle)

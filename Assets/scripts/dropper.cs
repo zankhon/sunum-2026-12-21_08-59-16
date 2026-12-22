@@ -9,9 +9,10 @@ public class dropper : MonoBehaviour
 
     [SerializeField] float TimeToWait = 2f;
     [SerializeField] float triggerDistance = 0f;
-    [SerializeField] float warningDuration = 0.75f;
+    [SerializeField] float warningDuration = 0.55f;
     [SerializeField] float startDropHeight = 10.5f;
-    [SerializeField] float dropPunchSpeed = 3.5f;
+    [SerializeField] float dropPunchSpeed = 9.0f;
+    [SerializeField] float extraGravity = 12f;
     [SerializeField] bool eliminateOnHit = true;
 
     MeshRenderer myMeshrenderer;
@@ -37,6 +38,13 @@ public class dropper : MonoBehaviour
     public void ConfigureProximity(float distance)
     {
         triggerDistance = distance;
+    }
+
+    public void ConfigureTiming(float warnSeconds, float punchSpeed, float extraGrav)
+    {
+        warningDuration = warnSeconds;
+        dropPunchSpeed = punchSpeed;
+        extraGravity = extraGrav;
     }
 
     void Start()
@@ -121,6 +129,17 @@ public class dropper : MonoBehaviour
             {
                 CleanupShadow();
             }
+        }
+    }
+
+    void FixedUpdate()
+    {
+        if (state == DropState.Dropped
+            && myRigidbody != null
+            && !myRigidbody.isKinematic
+            && transform.position.y > groundContactY + 0.1f)
+        {
+            myRigidbody.AddForce(Vector3.down * extraGravity, ForceMode.Acceleration);
         }
     }
 
